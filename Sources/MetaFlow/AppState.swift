@@ -1,0 +1,355 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+
+struct UndoEntry {
+    let item: MediaItem
+    let field: Field
+    var before: MetaValues
+    var after: MetaValues
+    var time: Date
+}
+
+enum UnsavedChoice { case save, discard, cancel }
+
+@MainActor
+final class AppState: ObservableObject {
+    static let shared = AppState()
+    let settings = AppSettings.shared
+
+    @Published var openFolders: [FolderRef] = []
+    @Published var selected: FolderRef?
+    @Published private(set) var itemsByFolder: [String: [MediaItem]] = [:]
+    @Published private(set) var loading: Set<String> = []
+    @Published private(set) var loadErrors: [String: String] = [:]
+    @Published private(set) var dirtyCount = 0
+    @Published private(set) var canUndo = false
+    @Published private(set) var canRedo = false
+    @Published var status: String?
+    @Published var isSaving = false
+    @Published var selectedIDs: Set<UUID> = []
+    /// Внутренний буфер обмена метаданных (заголовок, описание, ключевые слова)
+    @Published var metaClipboard: MetaValues?
+
+    /// Перетаскиваемое сейчас ключевое слово (для изменения порядка)
+    var draggingKeyword: (item: MediaItem, keyword: String)?
+
+    private var undoStack: [UndoEntry] = []
+    private var redoStack: [UndoEntry] = []
+
+    var currentItems: [MediaItem] {
+        guard let s = selected else { return [] }
+        return itemsByFolder[s.path] ?? []
+    }
+
+    // MARK: - Папки
+
+    func openFolder(_ url: URL) {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
+        if !isDir.boolValue {
+            openFolder(url.deletingLastPathComponent())
+            return
+        }
+        let ref = FolderRef(url: url)
+        if !openFolders.contains(ref) && !settings.favorites.contains(ref.path) {
+            openFolders.append(ref)
+        }
+        select(ref)
+    }
+
+    func select(_ ref: FolderRef) {
+        if selected != ref { selectedIDs.removeAll() }
+        selected = ref
+        if itemsByFolder[ref.path] == nil && !loading.contains(ref.path) {
+            load(ref)
+        }
+    }
+
+    func reload(_ ref: FolderRef) {
+        loadErrors[ref.path] = nil
+        if !loading.contains(ref.path) { load(ref) }
+    }
+
+    private func load(_ ref: FolderRef) {
+        loading.insert(ref.path)
+        loadErrors[ref.path] = nil
+        Task {
+            let urls = Self.listMedia(in: ref.url)
+            let items = urls.map { MediaItem(url: $0) }
+            do {
+                let meta = try await ExifToolService.read(urls: urls)
+                for item in items {
+                    if let v = meta[ExifToolService.normalize(item.url.path)] {
+                        item.values = v
+                        item.saved = v
+                    }
+                }
+                itemsByFolder[ref.path] = items
+            } catch {
+                // Не показываем файлы с пустыми полями — иначе их можно случайно затереть при сохранении
+                loadErrors[ref.path] = error.localizedDescription
+            }
+            loading.remove(ref.path)
+            recount()
+        }
+    }
+
+    nonisolated static func listMedia(in folder: URL) -> [URL] {
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return urls
+            .filter { Limits.supportedExtensions.contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    func closeFolder(_ ref: FolderRef) {
+        let dirty = (itemsByFolder[ref.path] ?? []).filter { $0.isModified }
+        if !dirty.isEmpty {
+            switch askUnsaved(count: dirty.count) {
+            case .cancel: return
+            case .save:
+                Task {
+                    await saveAll()
+                    finishClose(ref)
+                }
+                return
+            case .discard: break
+            }
+        }
+        finishClose(ref)
+    }
+
+    private func finishClose(_ ref: FolderRef) {
+        openFolders.removeAll { $0 == ref }
+        let ids = Set((itemsByFolder[ref.path] ?? []).map { $0.id })
+        undoStack.removeAll { ids.contains($0.item.id) }
+        redoStack.removeAll { ids.contains($0.item.id) }
+        itemsByFolder[ref.path] = nil
+        loadErrors[ref.path] = nil
+        if selected == ref {
+            selected = openFolders.last
+            selectedIDs.removeAll()
+        }
+        recount()
+    }
+
+    func addFavorite(_ url: URL) {
+        settings.addFavorite(url)
+        // Если папка была в «Открытых» — переносим в «Избранное»
+        let ref = FolderRef(url: url)
+        openFolders.removeAll { $0 == ref }
+    }
+
+    func removeFavorite(_ ref: FolderRef) {
+        settings.removeFavorite(ref.path)
+        if selected == ref { selected = nil }
+    }
+
+    func chooseFoldersToOpen() {
+        pickFolders().forEach { openFolder($0) }
+    }
+
+    func chooseFavoriteFolders() {
+        let urls = pickFolders()
+        urls.forEach { settings.addFavorite($0) }
+        if let first = urls.first { select(FolderRef(url: first)) }
+    }
+
+    private func pickFolders() -> [URL] {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = false
+        p.allowsMultipleSelection = true
+        p.prompt = settings.t("choose")
+        p.message = settings.t("chooseFolder")
+        return p.runModal() == .OK ? p.urls : []
+    }
+
+    // MARK: - Drag & drop папок на окно
+
+    func handleDrop(_ providers: [NSItemProvider]) -> Bool {
+        var handled = false
+        for p in providers where p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+            handled = true
+            p.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { data, _ in
+                var url: URL?
+                if let d = data as? Data { url = URL(dataRepresentation: d, relativeTo: nil) }
+                else if let u = data as? URL { url = u }
+                guard let u = url else { return }
+                Task { @MainActor in AppState.shared.openFolder(u) }
+            }
+        }
+        return handled
+    }
+
+    // MARK: - Редактирование
+
+    func setTitle(_ s: String, for item: MediaItem) {
+        let v = s.replacingOccurrences(of: "\n", with: " ")
+        change(item, .title) { $0.title = v }
+    }
+
+    func setDescription(_ s: String, for item: MediaItem) {
+        let v = s.replacingOccurrences(of: "\n", with: " ")
+        change(item, .description) { $0.description = v }
+    }
+
+    func setKeywords(_ list: [String], for item: MediaItem, coalesce: Bool = false) {
+        change(item, .keywords, coalesce: coalesce) { $0.keywords = list }
+    }
+
+    func addKeywords(_ raw: String, to item: MediaItem) {
+        let parts = raw.split(whereSeparator: { ",;\n\r".contains($0) }).map(String.init)
+        var list = item.values.keywords
+        var existing = Set(list.map { $0.lowercased() })
+        var hitLimit = false
+        for p in parts {
+            let k = p.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !k.isEmpty, !existing.contains(k.lowercased()) else { continue }
+            if list.count >= Limits.keywords { hitLimit = true; break }
+            list.append(k)
+            existing.insert(k.lowercased())
+        }
+        if hitLimit { flash(settings.t("keywordLimit", Limits.keywords)) }
+        setKeywords(list, for: item)
+    }
+
+    func removeKeyword(_ k: String, from item: MediaItem) {
+        setKeywords(item.values.keywords.filter { $0 != k }, for: item)
+    }
+
+    /// Ставит слово `k` на место слова `target`
+    func moveKeyword(_ k: String, onto target: String, in item: MediaItem) {
+        var list = item.values.keywords
+        guard let from = list.firstIndex(of: k), let to = list.firstIndex(of: target), from != to else { return }
+        let moved = list.remove(at: from)
+        list.insert(moved, at: to)
+        setKeywords(list, for: item, coalesce: true)
+    }
+
+    func moveKeywordToEnd(_ k: String, in item: MediaItem) {
+        var list = item.values.keywords
+        guard let from = list.firstIndex(of: k), from != list.count - 1 else { return }
+        list.append(list.remove(at: from))
+        setKeywords(list, for: item, coalesce: true)
+    }
+
+    func change(_ item: MediaItem, _ field: Field, coalesce: Bool = false,
+                        _ mutate: (inout MetaValues) -> Void) {
+        let before = item.values
+        var after = before
+        mutate(&after)
+        guard after != before else { return }
+        item.values = after
+        item.saveError = nil
+        redoStack.removeAll()
+
+        let now = Date()
+        if (coalesce || field != .keywords),
+           var last = undoStack.last, last.item === item, last.field == field,
+           now.timeIntervalSince(last.time) < 1.0 {
+            last.after = after
+            last.time = now
+            undoStack[undoStack.count - 1] = last
+        } else {
+            undoStack.append(UndoEntry(item: item, field: field, before: before, after: after, time: now))
+            if undoStack.count > 500 { undoStack.removeFirst() }
+        }
+        recount()
+    }
+
+    // MARK: - Отмена / повтор
+
+    func undo() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        guard let e = undoStack.popLast() else { return }
+        restore(e.item, e.field, from: e.before)
+        redoStack.append(e)
+        recount()
+    }
+
+    func redo() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        guard let e = redoStack.popLast() else { return }
+        restore(e.item, e.field, from: e.after)
+        undoStack.append(e)
+        recount()
+    }
+
+    private func restore(_ item: MediaItem, _ field: Field, from v: MetaValues) {
+        switch field {
+        case .title: item.values.title = v.title
+        case .description: item.values.description = v.description
+        case .keywords: item.values.keywords = v.keywords
+        }
+        item.saveError = nil
+    }
+
+    func recount() {
+        dirtyCount = itemsByFolder.values.reduce(0) { $0 + $1.filter { $0.isModified }.count }
+        canUndo = !undoStack.isEmpty
+        canRedo = !redoStack.isEmpty
+    }
+
+    // MARK: - Сохранение
+
+    func saveAll() async {
+        guard !isSaving else { return }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        let dirty = itemsByFolder.values.flatMap { $0 }.filter { $0.isModified }
+        guard !dirty.isEmpty else { return }
+        let r = await writeItems(dirty)
+        flash(r.failed == 0 ? settings.t("saved", r.ok) : settings.t("saveFailed", r.failed))
+    }
+
+    /// Записывает значения в файлы (независимо от того, менялись они или нет).
+    func writeItems(_ items: [MediaItem]) async -> (ok: Int, failed: Int) {
+        isSaving = true
+        let copyright = settings.activeCopyright
+        var ok = 0, failed = 0, processed = 0
+
+        for chunk in items.chunked(into: 8) {
+            if items.count > 1 { status = settings.t("saving", processed, items.count) }
+            let jobs = chunk.map { WriteJob(id: $0.id, url: $0.url, kind: $0.kind, values: $0.values) }
+            let errors = await ExifToolService.write(jobs: jobs, copyright: copyright)
+            for (item, job) in zip(chunk, jobs) {
+                if let e = errors[job.id] {
+                    item.saveError = e
+                    failed += 1
+                } else {
+                    item.saved = job.values
+                    item.saveError = nil
+                    ok += 1
+                }
+            }
+            processed += chunk.count
+            recount()
+        }
+        isSaving = false
+        recount()
+        return (ok, failed)
+    }
+
+    func askUnsaved(count: Int) -> UnsavedChoice {
+        let a = NSAlert()
+        a.messageText = settings.t("unsavedTitle")
+        a.informativeText = settings.t("unsavedMessage", count)
+        a.addButton(withTitle: settings.t("save"))
+        a.addButton(withTitle: settings.t("dontSave"))
+        a.addButton(withTitle: settings.t("cancel"))
+        switch a.runModal() {
+        case .alertFirstButtonReturn: return .save
+        case .alertSecondButtonReturn: return .discard
+        default: return .cancel
+        }
+    }
+
+    func flash(_ msg: String) {
+        status = msg
+        Task {
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if status == msg { status = nil }
+        }
+    }
+}

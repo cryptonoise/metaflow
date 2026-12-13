@@ -1,0 +1,213 @@
+import SwiftUI
+
+// MARK: - Язык
+
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case ru, en
+    var id: String { rawValue }
+    var title: String { self == .ru ? "Русский" : "English" }
+}
+
+// MARK: - Темы
+
+struct Theme: Identifiable, Equatable {
+    let id: String
+    let nameRu: String
+    let nameEn: String
+    let isDark: Bool
+    let window: Color
+    let sidebar: Color
+    let card: Color
+    let field: Color
+    let chip: Color
+    let accent: Color
+    let text: Color
+    let secondary: Color
+    let border: Color
+
+    func name(_ lang: AppLanguage) -> String { lang == .ru ? nameRu : nameEn }
+
+    static let dark = Theme(
+        id: "dark", nameRu: "Тёмная", nameEn: "Dark", isDark: true,
+        window: Color(hex: 0x262626), sidebar: Color(hex: 0x2B2B2B), card: Color(hex: 0x061A21),
+        field: Color(hex: 0x2D3033), chip: Color(hex: 0x3A3D40), accent: Color(hex: 0x19B5C9),
+        text: Color(hex: 0xE8E8E8), secondary: Color(hex: 0x8A9499), border: Color(hex: 0x3F5559))
+
+    static let light = Theme(
+        id: "light", nameRu: "Светлая", nameEn: "Light", isDark: false,
+        window: Color(hex: 0xF2F3F5), sidebar: Color(hex: 0xE6E9ED), card: Color(hex: 0xFFFFFF),
+        field: Color(hex: 0xF0F2F4), chip: Color(hex: 0xE1E6EB), accent: Color(hex: 0x0891A5),
+        text: Color(hex: 0x1C1E21), secondary: Color(hex: 0x6B7580), border: Color(hex: 0xD0D5DB))
+
+    static let ocean = Theme(
+        id: "ocean", nameRu: "Океан", nameEn: "Ocean", isDark: true,
+        window: Color(hex: 0x0B1626), sidebar: Color(hex: 0x0F2038), card: Color(hex: 0x12294A),
+        field: Color(hex: 0x0B1B33), chip: Color(hex: 0x1D3A63), accent: Color(hex: 0x4DA3FF),
+        text: Color(hex: 0xE3EEFF), secondary: Color(hex: 0x8EA6C8), border: Color(hex: 0x2A4A78))
+
+    static let forest = Theme(
+        id: "forest", nameRu: "Лес", nameEn: "Forest", isDark: true,
+        window: Color(hex: 0x141C17), sidebar: Color(hex: 0x18241D), card: Color(hex: 0x1E2D24),
+        field: Color(hex: 0x142019), chip: Color(hex: 0x2C4435), accent: Color(hex: 0x6BCB77),
+        text: Color(hex: 0xE4EFE6), secondary: Color(hex: 0x8FA797), border: Color(hex: 0x35523F))
+
+    static let sunset = Theme(
+        id: "sunset", nameRu: "Закат", nameEn: "Sunset", isDark: true,
+        window: Color(hex: 0x2A1B1F), sidebar: Color(hex: 0x33212A), card: Color(hex: 0x3D2630),
+        field: Color(hex: 0x2B1A22), chip: Color(hex: 0x55343F), accent: Color(hex: 0xFF8A5B),
+        text: Color(hex: 0xFBE9E3), secondary: Color(hex: 0xC49A93), border: Color(hex: 0x6A4350))
+
+    static let sand = Theme(
+        id: "sand", nameRu: "Песок", nameEn: "Sand", isDark: false,
+        window: Color(hex: 0xF4EDE1), sidebar: Color(hex: 0xEADFCC), card: Color(hex: 0xFFFBF2),
+        field: Color(hex: 0xF1E8D6), chip: Color(hex: 0xE5D8BF), accent: Color(hex: 0xB4691F),
+        text: Color(hex: 0x2E261B), secondary: Color(hex: 0x7C6E58), border: Color(hex: 0xD6C7A8))
+
+    static let all: [Theme] = [.dark, .light, .ocean, .forest, .sunset, .sand]
+
+    // Цвета счётчиков
+    static let good = Color(red: 0.25, green: 0.78, blue: 0.40)
+    static let bad = Color(red: 0.95, green: 0.30, blue: 0.30)
+    static let warn = Color(red: 0.98, green: 0.68, blue: 0.18)
+    static let coral = Color(red: 1.0, green: 0.56, blue: 0.52)
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+private struct ThemeKey: EnvironmentKey {
+    static let defaultValue = Theme.dark
+}
+
+extension EnvironmentValues {
+    var theme: Theme {
+        get { self[ThemeKey.self] }
+        set { self[ThemeKey.self] = newValue }
+    }
+}
+
+// MARK: - Настройки
+
+final class AppSettings: ObservableObject {
+    static let shared = AppSettings()
+
+    private let d = UserDefaults.standard
+
+    @Published var language: AppLanguage { didSet { d.set(language.rawValue, forKey: "language") } }
+    @Published var themeID: String { didSet { d.set(themeID, forKey: "themeID") } }
+    @Published var copyrightEnabled: Bool { didSet { d.set(copyrightEnabled, forKey: "copyrightEnabled") } }
+    @Published var copyrightText: String { didSet { d.set(copyrightText, forKey: "copyrightText") } }
+    @Published var favorites: [String] { didSet { d.set(favorites, forKey: "favorites") } }
+    @Published var thumbSize: Double { didSet { d.set(thumbSize, forKey: "thumbSize") } }
+
+    var theme: Theme { Theme.all.first { $0.id == themeID } ?? .dark }
+
+    private init() {
+        language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .ru
+        themeID = d.string(forKey: "themeID") ?? "dark"
+        copyrightEnabled = d.bool(forKey: "copyrightEnabled")
+        copyrightText = d.string(forKey: "copyrightText") ?? ""
+        favorites = d.stringArray(forKey: "favorites") ?? []
+        thumbSize = (d.object(forKey: "thumbSize") as? Double) ?? 200
+    }
+
+    func addFavorite(_ url: URL) {
+        let p = url.standardizedFileURL.path
+        if !favorites.contains(p) { favorites.append(p) }
+    }
+
+    func removeFavorite(_ path: String) {
+        favorites.removeAll { $0 == path }
+    }
+
+    /// Текст copyright, который нужно писать в файлы (nil — не писать).
+    var activeCopyright: String? {
+        let t = copyrightText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (copyrightEnabled && !t.isEmpty) ? t : nil
+    }
+
+    func t(_ key: String) -> String { Loc.t(key, language) }
+    func t(_ key: String, _ args: CVarArg...) -> String {
+        String(format: Loc.t(key, language), arguments: args)
+    }
+}
+
+// MARK: - Локализация (RU / EN)
+
+enum Loc {
+    static func t(_ key: String, _ lang: AppLanguage) -> String {
+        guard let pair = table[key] else { return key }
+        return lang == .ru ? pair.0 : pair.1
+    }
+
+    static let table: [String: (String, String)] = [
+        "favorites": ("Избранное", "Favorites"),
+        "opened": ("Папки", "Folders"),
+        "title": ("Заголовок", "Title"),
+        "description": ("Описание", "Description"),
+        "keywords": ("Ключевые слова", "Keywords"),
+        "addKeyword": ("Добавить слово…", "Add keyword…"),
+        "save": ("Сохранить", "Save"),
+        "undo": ("Отменить", "Undo"),
+        "redo": ("Повторить", "Redo"),
+        "openFolder": ("Открыть папку…", "Open Folder…"),
+        "addFavorite": ("Добавить в избранное…", "Add Favorite…"),
+        "addToFavorites": ("Добавить в избранное", "Add to Favorites"),
+        "removeFromFavorites": ("Убрать из избранного", "Remove from Favorites"),
+        "closeFolder": ("Закрыть папку", "Close Folder"),
+        "showInFinder": ("Показать в Finder", "Show in Finder"),
+        "itemsCount": ("Файлов: %d", "Items: %d"),
+        "modifiedCount": ("Изменено: %d", "Modified: %d"),
+        "noChanges": ("Нет изменений", "No changes"),
+        "placeholderTitle": ("Перетащите папку сюда", "Drop a folder here"),
+        "placeholderText": ("или выберите её слева / нажмите «Открыть папку»", "or pick one on the left / press “Open Folder”"),
+        "emptyFolder": ("В папке нет файлов JPG, JPEG, MOV, MP4", "No JPG, JPEG, MOV or MP4 files in this folder"),
+        "loading": ("Чтение метаданных…", "Reading metadata…"),
+        "saving": ("Сохранение %d из %d…", "Saving %d of %d…"),
+        "saved": ("Сохранено: %d", "Saved: %d"),
+        "saveFailed": ("Не удалось сохранить: %d", "Failed to save: %d"),
+        "keywordLimit": ("Лимит ключевых слов — %d", "Keyword limit is %d"),
+        "unsavedTitle": ("Есть несохранённые изменения", "You have unsaved changes"),
+        "unsavedMessage": ("Изменено файлов: %d. Сохранить перед продолжением?", "%d file(s) modified. Save before continuing?"),
+        "dontSave": ("Не сохранять", "Don’t Save"),
+        "cancel": ("Отмена", "Cancel"),
+        "exiftoolMissing": ("ExifTool не найден внутри приложения", "ExifTool was not found inside the app"),
+        "settingsLanguage": ("Язык", "Language"),
+        "settingsTheme": ("Цветовая тема", "Color theme"),
+        "settingsCopyright": ("Copyright", "Copyright"),
+        "settingsCopyrightToggle": ("Записывать Copyright в файлы", "Write Copyright into files"),
+        "settingsCopyrightPlaceholder": ("Copyright", "Copyright"),
+        "chooseFolder": ("Выберите папку", "Choose a folder"),
+        "choose": ("Выбрать", "Choose"),
+        "selectAll": ("Выделить все", "Select all"),
+        "selectedCount": ("Выбрано: %d", "Selected: %d"),
+        "importCSV": ("Импорт метаданных из CSV", "Import metadata from CSV"),
+        "exportCSV": ("Экспорт метаданных в CSV", "Export metadata to CSV"),
+        "clearSelected": ("Очистить метаданные выбранных файлов", "Clear metadata of selected files"),
+        "clearConfirmTitle": ("Очистить метаданные для выбранных файлов?", "Clear metadata for the selected files?"),
+        "clearConfirmText": ("Файлов: %d. Будут удалены только заголовок, описание, ключевые слова и copyright. Остальные метаданные не затрагиваются.",
+                             "Files: %d. Only title, description, keywords and copyright will be removed. Other metadata stays untouched."),
+        "clearAction": ("Очистить", "Clear"),
+        "clearing": ("Очистка метаданных…", "Clearing metadata…"),
+        "cleared": ("Очищено файлов: %d", "Files cleared: %d"),
+        "rewrite": ("Перезаписать метаданные в файл", "Rewrite metadata into the file"),
+        "rewritten": ("Записано в файл: %@", "Written to file: %@"),
+        "clearField": ("Очистить поле", "Clear field"),
+        "csvImported": ("Импортировано из CSV: %d, не найдено в папке: %d", "Imported from CSV: %d, not found in folder: %d"),
+        "csvNoFilename": ("В CSV не найден столбец Filename", "No Filename column found in the CSV"),
+        "csvReadError": ("Не удалось прочитать CSV", "Could not read the CSV"),
+        "csvExported": ("Экспортировано в CSV: %d", "Exported to CSV: %d"),
+        "copyMeta": ("Копировать метаданные", "Copy metadata"),
+        "pasteMeta": ("Вставить метаданные", "Paste metadata"),
+        "showInFinderMenu": ("Показать в проводнике", "Show in Finder"),
+        "settingsThumb": ("Размер превью", "Thumbnail size"),
+        "settingsThumbHint": ("Чем меньше превью, тем быстрее работает программа и прокручивается список.",
+                              "Smaller thumbnails make the app and scrolling faster."),
+    ]
+}

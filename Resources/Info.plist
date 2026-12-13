@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>MetaFlow</string>
+    <key>CFBundleDisplayName</key><string>MetaFlow</string>
+    <key>CFBundleIdentifier</key><string>com.metaflow.app</string>
+    <key>CFBundleExecutable</key><string>MetaFlow</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleShortVersionString</key><string>1.1</string>
+    <key>CFBundleVersion</key><string>2</string>
+    <key>CFBundleDevelopmentRegion</key><string>ru</string>
+    <key>CFBundleLocalizations</key><array><string>ru</string><string>en</string></array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSDesktopFolderUsageDescription</key><string>MetaFlow читает и записывает метаданные файлов в выбранных папках.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>MetaFlow читает и записывает метаданные файлов в выбранных папках.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>MetaFlow читает и записывает метаданные файлов в выбранных папках.</string>
+    <key>NSRemovableVolumesUsageDescription</key><string>MetaFlow читает и записывает метаданные файлов в выбранных папках.</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Folder</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>public.folder</string></array>
+        </dict>
+    </array>
+</dict>
+</plist>
