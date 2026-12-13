@@ -39,11 +39,11 @@ struct Theme: Identifiable, Equatable {
         field: Color(hex: 0xF0F2F4), chip: Color(hex: 0xE1E6EB), accent: Color(hex: 0x0891A5),
         text: Color(hex: 0x1C1E21), secondary: Color(hex: 0x6B7580), border: Color(hex: 0xD0D5DB))
 
-    static let ocean = Theme(
-        id: "ocean", nameRu: "Океан", nameEn: "Ocean", isDark: true,
-        window: Color(hex: 0x0B1626), sidebar: Color(hex: 0x0F2038), card: Color(hex: 0x12294A),
-        field: Color(hex: 0x0B1B33), chip: Color(hex: 0x1D3A63), accent: Color(hex: 0x4DA3FF),
-        text: Color(hex: 0xE3EEFF), secondary: Color(hex: 0x8EA6C8), border: Color(hex: 0x2A4A78))
+    static let mint = Theme(
+        id: "mint", nameRu: "Мята", nameEn: "Mint", isDark: false,
+        window: Color(hex: 0xF3F8F4), sidebar: Color(hex: 0xE3EFE7), card: Color(hex: 0xFCFEFC),
+        field: Color(hex: 0xEDF5EF), chip: Color(hex: 0xD9EADF), accent: Color(hex: 0xE5786A),
+        text: Color(hex: 0x22302A), secondary: Color(hex: 0x6B7F74), border: Color(hex: 0xC6DCCD))
 
     static let forest = Theme(
         id: "forest", nameRu: "Лес", nameEn: "Forest", isDark: true,
@@ -63,7 +63,7 @@ struct Theme: Identifiable, Equatable {
         field: Color(hex: 0xF1E8D6), chip: Color(hex: 0xE5D8BF), accent: Color(hex: 0xB4691F),
         text: Color(hex: 0x2E261B), secondary: Color(hex: 0x7C6E58), border: Color(hex: 0xD6C7A8))
 
-    static let all: [Theme] = [.dark, .light, .ocean, .forest, .sunset, .sand]
+    static let all: [Theme] = [.dark, .light, .mint, .forest, .sunset, .sand]
 
     // Цвета счётчиков
     static let good = Color(red: 0.25, green: 0.78, blue: 0.40)
@@ -187,8 +187,10 @@ enum Loc {
         "choose": ("Выбрать", "Choose"),
         "selectAll": ("Выделить все", "Select all"),
         "selectedCount": ("Выбрано: %d", "Selected: %d"),
-        "importCSV": ("Импорт метаданных из CSV", "Import metadata from CSV"),
-        "exportCSV": ("Экспорт метаданных в CSV", "Export metadata to CSV"),
+        "importCSV": ("Импорт CSV", "Import CSV"),
+        "importCSVTip": ("Импорт метаданных из CSV-файла (в файлы не сохраняется, пока вы не нажмёте «Сохранить»)", "Import metadata from a CSV file (not written to files until you press Save)"),
+        "exportCSV": ("Экспорт CSV", "Export CSV"),
+        "exportCSVTip": ("Экспорт метаданных выбранных файлов (или всех файлов папки) в CSV", "Export metadata of the selected files (or all files in the folder) to CSV"),
         "clearSelected": ("Очистить метаданные выбранных файлов", "Clear metadata of selected files"),
         "clearConfirmTitle": ("Очистить метаданные для выбранных файлов?", "Clear metadata for the selected files?"),
         "clearConfirmText": ("Файлов: %d. Будут удалены только заголовок, описание, ключевые слова и copyright. Остальные метаданные не затрагиваются.",
@@ -203,8 +205,18 @@ enum Loc {
         "csvNoFilename": ("В CSV не найден столбец Filename", "No Filename column found in the CSV"),
         "csvReadError": ("Не удалось прочитать CSV", "Could not read the CSV"),
         "csvExported": ("Экспортировано в CSV: %d", "Exported to CSV: %d"),
-        "copyMeta": ("Копировать метаданные", "Copy metadata"),
-        "pasteMeta": ("Вставить метаданные", "Paste metadata"),
+        "copyMeta": ("Копировать", "Copy"),
+        "pasteMeta": ("Вставить", "Paste"),
+        "tipSelectFile": ("Выбрать файл", "Select file"),
+        "tipRemoveKeyword": ("Удалить слово", "Remove keyword"),
+        "keywordExists": ("Такое слово уже есть в списке", "This keyword is already in the list"),
+        "tipUndo": ("Отменить последнее изменение (⌘Z)", "Undo the last change (⌘Z)"),
+        "tipRedo": ("Повторить отменённое изменение (⇧⌘Z)", "Redo the undone change (⇧⌘Z)"),
+        "tipSave": ("Сохранить все изменения в файлы (⌘S)", "Save all changes to files (⌘S)"),
+        "tipOpenFolder": ("Открыть папку с фото и видео (⌘O)", "Open a folder with photos and videos (⌘O)"),
+        "tipAddFavorite": ("Добавить папку в избранное", "Add a folder to Favorites"),
+        "tipAddFolder": ("Открыть папку", "Open a folder"),
+        "tipSelectAll": ("Выделить все файлы / снять выделение", "Select all files / deselect"),
         "showInFinderMenu": ("Показать в проводнике", "Show in Finder"),
         "settingsThumb": ("Размер превью", "Thumbnail size"),
         "settingsThumbHint": ("Чем меньше превью, тем быстрее работает программа и прокручивается список.",

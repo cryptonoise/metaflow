@@ -88,5 +88,6 @@ struct ThemeSwatch: View {
             }
         }
         .buttonStyle(.plain)
+        .help(name)
     }
 }

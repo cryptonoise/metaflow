@@ -19,8 +19,8 @@ struct MediaRowView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Заголовок карточки: галочка, имя файла, кнопка перезаписи
+        VStack(alignment: .leading, spacing: 0) {
+            // Полоса с именем файла на всю ширину карточки: галочка, имя, кнопка перезаписи
             HStack(spacing: 8) {
                 Button { state.toggleSelection(item) } label: {
                     Image(systemName: isSelected ? "checkmark.square.fill" : "square")
@@ -28,6 +28,7 @@ struct MediaRowView: View {
                         .foregroundColor(isSelected ? theme.accent : theme.secondary)
                 }
                 .buttonStyle(.plain)
+                .help(settings.t("tipSelectFile"))
 
                 Text(item.url.lastPathComponent)
                     .font(.system(size: 13, weight: .semibold))
@@ -37,14 +38,18 @@ struct MediaRowView: View {
                 Spacer(minLength: 8)
 
                 Button { state.rewrite(item) } label: {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 14))
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundColor(theme.accent)
                 }
                 .buttonStyle(.plain)
                 .disabled(state.isSaving)
                 .help(settings.t("rewrite"))
             }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.accent.opacity(theme.isDark ? 0.20 : 0.16))
 
             HStack(alignment: .top, spacing: 16) {
                 ThumbnailView(item: item)
@@ -80,8 +85,8 @@ struct MediaRowView: View {
                     }
                 }
             }
+            .padding(14)
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
         .overlay(alignment: .leading) {
@@ -92,13 +97,19 @@ struct MediaRowView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .contextMenu {
-            Button(settings.t("showInFinderMenu")) {
+            Button {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
+            } label: {
+                Label(settings.t("showInFinderMenu"), systemImage: "folder")
             }
             Divider()
-            Button(settings.t("copyMeta")) { state.copyMetadata(item) }
-            Button(settings.t("pasteMeta")) { state.pasteMetadata(onto: item) }
-                .disabled(state.metaClipboard == nil)
+            Button { state.copyMetadata(item) } label: {
+                Label(settings.t("copyMeta"), systemImage: "doc.on.doc")
+            }
+            Button { state.pasteMetadata(onto: item) } label: {
+                Label(settings.t("pasteMeta"), systemImage: "doc.on.clipboard")
+            }
+            .disabled(state.metaClipboard == nil)
         }
     }
 }
@@ -228,18 +239,21 @@ struct SyncedTextField: View {
 
 // MARK: - Поле ввода нового ключевого слова (AppKit, чтобы Enter работал надёжно)
 
+/// Поле само добавляет слова в карточку: Enter, Tab, запятая или «;» создают блок.
 struct KeywordInput: NSViewRepresentable {
-    @Binding var text: String
+    let item: MediaItem
+    let state: AppState
     let placeholder: String
     let textColor: Color
     let placeholderColor: Color
-    let onSubmit: () -> Void
 
     func makeNSView(context: Context) -> NSTextField {
         let f = NSTextField()
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
+        f.isEditable = true
+        f.isSelectable = true
         f.font = .systemFont(ofSize: 13)
         f.lineBreakMode = .byClipping
         (f.cell as? NSTextFieldCell)?.isScrollable = true
@@ -249,7 +263,6 @@ struct KeywordInput: NSViewRepresentable {
 
     func updateNSView(_ f: NSTextField, context: Context) {
         context.coordinator.parent = self
-        if f.stringValue != text { f.stringValue = text }
         f.textColor = NSColor(textColor)
         f.placeholderAttributedString = NSAttributedString(
             string: placeholder,
@@ -262,17 +275,50 @@ struct KeywordInput: NSViewRepresentable {
         var parent: KeywordInput
         init(_ p: KeywordInput) { parent = p }
 
+        private func add(_ text: String) {
+            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return }
+            let item = parent.item
+            let state = parent.state
+            MainActor.assumeIsolated { state.addKeywords(t, to: item) }
+        }
+
+        /// Добавляет текст из поля и очищает его
+        private func commit(_ field: NSTextField) {
+            add(field.stringValue)
+            field.stringValue = ""
+            if let editor = field.currentEditor() { editor.string = "" }
+        }
+
         func controlTextDidChange(_ obj: Notification) {
             guard let f = obj.object as? NSTextField else { return }
-            parent.text = f.stringValue
+            let s = f.stringValue
+            guard s.contains(",") || s.contains(";") else { return }
+            let endsWithSeparator = s.last.map { ",;".contains($0) } ?? false
+            var parts = s.split(whereSeparator: { ",;".contains($0) }).map(String.init)
+            let rest = endsWithSeparator ? "" : (parts.popLast() ?? "")
+            add(parts.joined(separator: ","))
+            f.stringValue = rest
+            if let editor = f.currentEditor() {
+                editor.string = rest
+                editor.selectedRange = NSRange(location: (rest as NSString).length, length: 0)
+            }
         }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
-            if sel == #selector(NSResponder.insertNewline(_:)) {
-                parent.onSubmit()
+            guard let f = control as? NSTextField else { return false }
+            switch sel {
+            case #selector(NSResponder.insertNewline(_:)),
+                 #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
+                 #selector(NSResponder.insertLineBreak(_:)):
+                commit(f)
                 return true
+            case #selector(NSResponder.insertTab(_:)):
+                commit(f)          // Tab тоже добавляет слово и переводит фокус дальше
+                return false
+            default:
+                return false
             }
-            return false
         }
     }
 }
@@ -284,48 +330,24 @@ struct KeywordsEditor: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @State private var draft = ""
 
     var body: some View {
         FlowLayout(spacing: 6) {
             ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
                 KeywordChip(keyword: kw, index: index, item: item)
             }
-            KeywordInput(text: $draft,
+            KeywordInput(item: item,
+                         state: state,
                          placeholder: settings.t("addKeyword"),
                          textColor: theme.text,
-                         placeholderColor: theme.secondary) {
-                commitDraft()
-            }
-            .frame(width: 160, height: 24)
-            .onChange(of: draft) { _, new in
-                // запятая / точка с запятой сразу создают блок(и)
-                guard new.contains(",") || new.contains(";") else { return }
-                let endsWithSeparator = new.last.map { ",;".contains($0) } ?? false
-                if endsWithSeparator {
-                    state.addKeywords(new, to: item)
-                    draft = ""
-                } else {
-                    // вставили список «a, b, c» — последнее слово остаётся в поле
-                    var parts = new.split(whereSeparator: { ",;".contains($0) }).map(String.init)
-                    let last = parts.popLast() ?? ""
-                    state.addKeywords(parts.joined(separator: ","), to: item)
-                    draft = last
-                }
-            }
+                         placeholderColor: theme.secondary)
+                .frame(width: 160, height: 24)
         }
         .padding(8)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(theme.field)
         .clipShape(RoundedRectangle(cornerRadius: 5))
         .onDrop(of: [.plainText], delegate: EndDropDelegate(item: item, state: state))
-    }
-
-    private func commitDraft() {
-        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
-        state.addKeywords(t, to: item)
-        draft = ""
     }
 }
 
@@ -334,6 +356,7 @@ struct KeywordChip: View {
     let index: Int
     @ObservedObject var item: MediaItem
     @EnvironmentObject var state: AppState
+    @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
     private var background: Color {
@@ -352,6 +375,7 @@ struct KeywordChip: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(theme.secondary)
+            .help(settings.t("tipRemoveKeyword"))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

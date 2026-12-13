@@ -204,14 +204,19 @@ final class AppState: ObservableObject {
         var list = item.values.keywords
         var existing = Set(list.map { $0.lowercased() })
         var hitLimit = false
+        var duplicates = 0
+        var added = 0
         for p in parts {
             let k = p.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !k.isEmpty, !existing.contains(k.lowercased()) else { continue }
+            guard !k.isEmpty else { continue }
+            if existing.contains(k.lowercased()) { duplicates += 1; continue }
             if list.count >= Limits.keywords { hitLimit = true; break }
             list.append(k)
             existing.insert(k.lowercased())
+            added += 1
         }
         if hitLimit { flash(settings.t("keywordLimit", Limits.keywords)) }
+        else if added == 0 && duplicates > 0 { flash(settings.t("keywordExists")) }
         setKeywords(list, for: item)
     }
 

@@ -67,6 +67,7 @@ struct TopBar: View {
                 Label(settings.t("openFolder"), systemImage: "folder.badge.plus")
             }
             .buttonStyle(BarButtonStyle())
+            .help(settings.t("tipOpenFolder"))
 
             Spacer()
 
@@ -75,14 +76,14 @@ struct TopBar: View {
             }
             .buttonStyle(BarButtonStyle())
             .disabled(!state.canUndo)
-            .help(settings.t("undo"))
+            .help(settings.t("tipUndo"))
 
             Button { state.redo() } label: {
                 Image(systemName: "arrow.uturn.forward")
             }
             .buttonStyle(BarButtonStyle())
             .disabled(!state.canRedo)
-            .help(settings.t("redo"))
+            .help(settings.t("tipRedo"))
 
             Button { Task { await state.saveAll() } } label: {
                 HStack(spacing: 7) {
@@ -104,7 +105,7 @@ struct TopBar: View {
             }
             .buttonStyle(BarButtonStyle())
             .disabled(state.dirtyCount == 0 || state.isSaving)
-            .help(settings.t("save"))
+            .help(settings.t("tipSave"))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
@@ -151,12 +152,12 @@ struct SidebarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                header(settings.t("favorites")) { state.chooseFavoriteFolders() }
+                header(settings.t("favorites"), tip: settings.t("tipAddFavorite")) { state.chooseFavoriteFolders() }
                 ForEach(settings.favorites, id: \.self) { path in
                     FolderRow(ref: FolderRef(path: path), isFavorite: true)
                 }
 
-                header(settings.t("opened")) { state.chooseFoldersToOpen() }
+                header(settings.t("opened"), tip: settings.t("tipAddFolder")) { state.chooseFoldersToOpen() }
                     .padding(.top, 10)
                 ForEach(state.openFolders) { ref in
                     FolderRow(ref: ref, isFavorite: false)
@@ -168,7 +169,7 @@ struct SidebarView: View {
         .background(theme.sidebar)
     }
 
-    private func header(_ title: String, add: @escaping () -> Void) -> some View {
+    private func header(_ title: String, tip: String, add: @escaping () -> Void) -> some View {
         HStack {
             Text(title.uppercased())
                 .font(.system(size: 11, weight: .semibold))
@@ -179,6 +180,7 @@ struct SidebarView: View {
             }
             .buttonStyle(.plain)
             .foregroundColor(theme.accent)
+            .help(tip)
         }
         .padding(.horizontal, 4)
     }
@@ -239,15 +241,25 @@ struct FolderRow: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { state.select(ref) }
+        .help(ref.path)
         .contextMenu {
             if isFavorite {
-                Button(settings.t("removeFromFavorites")) { state.removeFavorite(ref) }
+                Button { state.removeFavorite(ref) } label: {
+                    Label(settings.t("removeFromFavorites"), systemImage: "star.slash")
+                }
             } else {
-                Button(settings.t("addToFavorites")) { state.addFavorite(ref.url) }
-                Button(settings.t("closeFolder")) { state.closeFolder(ref) }
+                Button { state.addFavorite(ref.url) } label: {
+                    Label(settings.t("addToFavorites"), systemImage: "star")
+                }
+                Button { state.closeFolder(ref) } label: {
+                    Label(settings.t("closeFolder"), systemImage: "xmark.circle")
+                }
             }
-            Button(settings.t("showInFinder")) {
+            Divider()
+            Button {
                 NSWorkspace.shared.activateFileViewerSelecting([ref.url])
+            } label: {
+                Label(settings.t("showInFinder"), systemImage: "folder")
             }
         }
     }
@@ -351,7 +363,7 @@ struct QuickToolbar: View {
                     .foregroundColor(state.selectedIDs.isEmpty ? theme.secondary : theme.accent)
             }
             .buttonStyle(.plain)
-            .help(settings.t("selectAll"))
+            .help(settings.t("tipSelectAll"))
 
             Text(settings.t("selectedCount", state.selectedIDs.count))
                 .font(.system(size: 12))
@@ -360,23 +372,23 @@ struct QuickToolbar: View {
             Spacer()
 
             Button { state.importCSV() } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Image(systemName: "arrow.down.doc")
-                    Text("CSV").font(.system(size: 10, weight: .bold))
+                    Text(settings.t("importCSV")).font(.system(size: 12, weight: .medium))
                 }
             }
             .buttonStyle(QuickButtonStyle())
             .disabled(state.isSaving)
-            .help(settings.t("importCSV"))
+            .help(settings.t("importCSVTip"))
 
             Button { state.exportCSV() } label: {
-                HStack(spacing: 4) {
+                HStack(spacing: 5) {
                     Image(systemName: "arrow.up.doc")
-                    Text("CSV").font(.system(size: 10, weight: .bold))
+                    Text(settings.t("exportCSV")).font(.system(size: 12, weight: .medium))
                 }
             }
             .buttonStyle(QuickButtonStyle())
-            .help(settings.t("exportCSV"))
+            .help(settings.t("exportCSVTip"))
 
             Button { state.clearSelectedMetadata() } label: {
                 Image(systemName: "eraser")
