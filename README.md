@@ -1,7 +1,6 @@
 <div align="center">
 
 <img src="icon.png" width="140" alt="MetaFlow">
-
 # MetaFlow
 
 **Быстрый редактор метаданных для микростоков на macOS**<br>
