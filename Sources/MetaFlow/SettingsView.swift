@@ -12,7 +12,7 @@ struct SettingsView: View {
             LimitsTab()
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
-        .frame(width: 540, height: 440)
+        .frame(width: 540, height: 540)
     }
 }
 
@@ -58,6 +58,7 @@ struct AppearanceTab: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
     }
 }
 
@@ -77,6 +78,7 @@ struct CopyrightTab: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
     }
 }
 
@@ -86,28 +88,32 @@ struct LimitsTab: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        Form {
-            Section {
-                limitRow(settings.t("title"), $settings.limitTitle, Limits.defaultTitle)
-                limitRow(settings.t("description"), $settings.limitDescription, Limits.defaultDescription)
-                limitRow(settings.t("keywords"), $settings.limitKeywords, Limits.defaultKeywords)
-            } footer: {
-                Text(settings.t("limitsHint"))
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    limitRow(settings.t("title"), $settings.limitTitle)
+                    limitRow(settings.t("description"), $settings.limitDescription)
+                    limitRow(settings.t("keywords"), $settings.limitKeywords)
+                    Text(settings.t("limitsHint"))
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
             }
+            .formStyle(.grouped)
+            .scrollDisabled(true)
 
-            Section {
+            HStack {
+                Spacer()
                 Button(settings.t("resetLimits")) { settings.resetLimits() }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 14)
         }
-        .formStyle(.grouped)
     }
 
-    private func limitRow(_ label: String, _ value: Binding<Int>, _ defaultValue: Int) -> some View {
+    private func limitRow(_ label: String, _ value: Binding<Int>) -> some View {
         LabeledContent(label) {
             HStack(spacing: 8) {
-                Text(settings.t("limitDefault", defaultValue))
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
                 TextField("", value: value, format: .number)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 64)

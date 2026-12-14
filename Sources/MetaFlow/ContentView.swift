@@ -53,17 +53,14 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             state.handleDrop(providers)
         }
-        .sheet(isPresented: $state.showFindReplace) {
-            FindReplaceView()
-                .environmentObject(state)
-                .environmentObject(settings)
-                .environment(\.theme, theme)
-        }
-        .sheet(isPresented: $state.showAppend) {
-            AppendView()
-                .environmentObject(state)
-                .environmentObject(settings)
-                .environment(\.theme, theme)
+        .overlay {
+            // Всплывающие окна: перетаскиваются мышкой за верхнюю полосу
+            if state.showFindReplace {
+                ModalLayer(title: settings.t("findReplace")) { FindReplaceView() }
+            }
+            if state.showAppend {
+                ModalLayer(title: settings.t("appendToEnd")) { AppendView() }
+            }
         }
     }
 }
@@ -87,7 +84,7 @@ struct SidebarDivider: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
         }
-        .frame(width: 12)
+        .frame(width: 22)
         .frame(maxHeight: .infinity)
         .background(theme.sidebar.opacity(0.01))
         .contentShape(Rectangle())
@@ -333,7 +330,7 @@ struct FolderRow: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { state.select(ref) }
-        .help(ref.isLooseFiles ? ref.name : ref.path)
+        .help(ref.isLooseFiles ? ref.realPath + " · " + settings.t("looseFilesTip") : ref.path)
         .contextMenu {
             if isFavorite {
                 Button { state.removeFavorite(ref) } label: {
@@ -349,13 +346,11 @@ struct FolderRow: View {
                     Label(settings.t("closeFolder"), systemImage: "xmark.circle")
                 }
             }
-            if !ref.isLooseFiles {
-                Divider()
-                Button {
-                    NSWorkspace.shared.activateFileViewerSelecting([ref.url])
-                } label: {
-                    Label(settings.t("showInFinder"), systemImage: "folder")
-                }
+            Divider()
+            Button {
+                NSWorkspace.shared.activateFileViewerSelecting([ref.url])
+            } label: {
+                Label(settings.t("showInFinder"), systemImage: "folder")
             }
         }
     }

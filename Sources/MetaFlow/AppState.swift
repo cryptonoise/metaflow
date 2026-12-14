@@ -10,6 +10,11 @@ struct UndoEntry {
     var time: Date
 }
 
+/// Одно действие пользователя: одна или несколько правок (например, массовая замена во всех файлах)
+struct UndoBatch {
+    var entries: [UndoEntry]
+}
+
 enum UnsavedChoice { case save, discard, cancel }
 
 @MainActor
@@ -44,8 +49,10 @@ final class AppState: ObservableObject {
     /// Перетаскиваемое сейчас ключевое слово (для изменения порядка)
     var draggingKeyword: (item: MediaItem, keyword: String)?
 
-    private var undoStack: [UndoEntry] = []
-    private var redoStack: [UndoEntry] = []
+    private var undoStack: [UndoBatch] = []
+    private var redoStack: [UndoBatch] = []
+    /// Пока не nil, правки собираются в одно действие отмены
+    private var groupEntries: [UndoEntry]?
 
     var currentItems: [MediaItem] {
         guard let s = selected else { return [] }
@@ -78,9 +85,20 @@ final class AppState: ObservableObject {
         select(ref)
     }
 
-    /// Добавляет отдельные файлы в коллекцию «Файлы»
+    /// Добавляет отдельные файлы. В сайдбаре появляется папка, где они лежат (только добавленные файлы).
     func addFiles(_ urls: [URL]) {
-        let ref = FolderRef.looseFiles
+        var groups: [URL: [URL]] = [:]
+        var order: [URL] = []
+        for u in urls.map({ $0.standardizedFileURL }) {
+            let parent = u.deletingLastPathComponent()
+            if groups[parent] == nil { order.append(parent) }
+            groups[parent, default: []].append(u)
+        }
+        for parent in order { addFiles(groups[parent] ?? [], parent: parent) }
+    }
+
+    private func addFiles(_ urls: [URL], parent: URL) {
+        let ref = FolderRef.looseFiles(parent: parent)
         var seen = Set((itemsByFolder[ref.path] ?? []).map { $0.url.standardizedFileURL.path })
         let fresh = urls.map { $0.standardizedFileURL }.filter { seen.insert($0.path).inserted }
 
@@ -112,15 +130,13 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Убирает файл из коллекции «Файлы» (сам файл на диске не трогается)
+    /// Убирает файл из списка отдельно добавленных файлов (сам файл на диске не трогается)
     func removeFromList(_ item: MediaItem) {
-        let key = FolderRef.looseFilesPath
-        guard var list = itemsByFolder[key] else { return }
+        guard let sel = selected, sel.isLooseFiles, var list = itemsByFolder[sel.path] else { return }
         list.removeAll { $0 === item }
-        itemsByFolder[key] = list
+        itemsByFolder[sel.path] = list
         selectedIDs.remove(item.id)
-        undoStack.removeAll { $0.item === item }
-        redoStack.removeAll { $0.item === item }
+        purgeUndo(for: [item])
         recount()
     }
 
@@ -190,8 +206,7 @@ final class AppState: ObservableObject {
     private func finishClose(_ ref: FolderRef) {
         openFolders.removeAll { $0 == ref }
         let ids = Set((itemsByFolder[ref.path] ?? []).map { $0.id })
-        undoStack.removeAll { ids.contains($0.item.id) }
-        redoStack.removeAll { ids.contains($0.item.id) }
+        purgeUndo(ids: ids)
         itemsByFolder[ref.path] = nil
         loadErrors[ref.path] = nil
         if selected == ref {
@@ -339,41 +354,69 @@ final class AppState: ObservableObject {
         redoStack.removeAll()
 
         let now = Date()
-        if (coalesce || field != .keywords),
-           var last = undoStack.last, last.item === item, last.field == field,
-           now.timeIntervalSince(last.time) < 1.0 {
+        let entry = UndoEntry(item: item, field: field, before: before, after: after, time: now)
+        if groupEntries != nil {
+            // массовое действие: все правки отменяются одним нажатием
+            groupEntries?.append(entry)
+        } else if (coalesce || field != .keywords),
+                  var lastBatch = undoStack.last, lastBatch.entries.count == 1,
+                  var last = lastBatch.entries.first, last.item === item, last.field == field,
+                  now.timeIntervalSince(last.time) < 1.0 {
             last.after = after
             last.time = now
-            undoStack[undoStack.count - 1] = last
+            lastBatch.entries = [last]
+            undoStack[undoStack.count - 1] = lastBatch
         } else {
-            undoStack.append(UndoEntry(item: item, field: field, before: before, after: after, time: now))
+            undoStack.append(UndoBatch(entries: [entry]))
             if undoStack.count > 500 { undoStack.removeFirst() }
         }
         recount()
     }
 
+    /// Выполняет несколько правок как одно действие: «Отменить» откатит их все сразу
+    func grouped(_ body: () -> Void) {
+        groupEntries = []
+        body()
+        let entries = groupEntries ?? []
+        groupEntries = nil
+        guard !entries.isEmpty else { return }
+        undoStack.append(UndoBatch(entries: entries))
+        if undoStack.count > 500 { undoStack.removeFirst() }
+        recount()
+    }
+
     /// Убирает записи отмены/повтора для файлов (после принудительного восстановления значений)
     func purgeUndo(for items: [MediaItem]) {
-        let ids = Set(items.map { $0.id })
-        undoStack.removeAll { ids.contains($0.item.id) }
-        redoStack.removeAll { ids.contains($0.item.id) }
+        purgeUndo(ids: Set(items.map { $0.id }))
+    }
+
+    func purgeUndo(ids: Set<UUID>) {
+        func clean(_ stack: [UndoBatch]) -> [UndoBatch] {
+            stack.compactMap { batch in
+                var b = batch
+                b.entries.removeAll { ids.contains($0.item.id) }
+                return b.entries.isEmpty ? nil : b
+            }
+        }
+        undoStack = clean(undoStack)
+        redoStack = clean(redoStack)
     }
 
     // MARK: - Отмена / повтор
 
     func undo() {
         NSApp.keyWindow?.makeFirstResponder(nil)
-        guard let e = undoStack.popLast() else { return }
-        restore(e.item, e.field, from: e.before)
-        redoStack.append(e)
+        guard let batch = undoStack.popLast() else { return }
+        for e in batch.entries.reversed() { restore(e.item, e.field, from: e.before) }
+        redoStack.append(batch)
         recount()
     }
 
     func redo() {
         NSApp.keyWindow?.makeFirstResponder(nil)
-        guard let e = redoStack.popLast() else { return }
-        restore(e.item, e.field, from: e.after)
-        undoStack.append(e)
+        guard let batch = redoStack.popLast() else { return }
+        for e in batch.entries { restore(e.item, e.field, from: e.after) }
+        undoStack.append(batch)
         recount()
     }
 

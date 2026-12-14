@@ -1,6 +1,8 @@
 import SwiftUI
 import AppKit
 import QuickLookThumbnailing
+import ImageIO
+import AVFoundation
 
 /// Загрузка миниатюр с кэшем в памяти (NSCache с лимитом ~256 МБ).
 /// Системный QuickLook сам кэширует миниатюры на диске, поэтому повторные запросы быстрые.
@@ -45,5 +47,43 @@ final class ThumbnailLoader {
             cache.setObject(image, forKey: key(url, w), cost: cost)
         }
         return image
+    }
+}
+
+/// Загрузка изображения в оригинальном разрешении (для редактора файла).
+enum FullImageLoader {
+    static func load(url: URL, kind: MediaKind) async -> NSImage? {
+        await Task.detached(priority: .userInitiated) { () -> NSImage? in
+            kind == .photo ? loadPhoto(url) : loadVideoFrame(url)
+        }.value
+    }
+
+    /// Полное разрешение с учётом ориентации (поворота) из EXIF
+    private static func loadPhoto(_ url: URL) -> NSImage? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        var maxDim = 16384
+        if let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+           let w = props[kCGImagePropertyPixelWidth] as? Int,
+           let h = props[kCGImagePropertyPixelHeight] as? Int {
+            maxDim = max(w, h)
+        }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxDim,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+    }
+
+    /// Кадр видео в родном размере
+    private static func loadVideoFrame(_ url: URL) -> NSImage? {
+        let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        gen.appliesPreferredTrackTransform = true
+        guard let cg = try? gen.copyCGImage(at: CMTime(seconds: 0.1, preferredTimescale: 600), actualTime: nil) else {
+            return nil
+        }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 }

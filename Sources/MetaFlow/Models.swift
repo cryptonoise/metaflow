@@ -50,17 +50,19 @@ final class MediaItem: ObservableObject, Identifiable {
 }
 
 struct FolderRef: Identifiable, Hashable {
-    /// Служебный путь: коллекция отдельно добавленных файлов
-    static let looseFilesPath = "::metaflow-files::"
-    static var looseFiles: FolderRef { FolderRef(path: looseFilesPath) }
+    /// Коллекция отдельно добавленных файлов из одной папки: путь = префикс + путь папки
+    static let looseFilesPrefix = "::files::"
+    static func looseFiles(parent: URL) -> FolderRef {
+        FolderRef(path: looseFilesPrefix + parent.standardizedFileURL.path)
+    }
 
     let path: String
     var id: String { path }
-    var isLooseFiles: Bool { path == FolderRef.looseFilesPath }
-    var url: URL { URL(fileURLWithPath: path, isDirectory: true) }
-    var name: String {
-        isLooseFiles ? AppSettings.shared.t("looseFiles") : FileManager.default.displayName(atPath: path)
-    }
+    var isLooseFiles: Bool { path.hasPrefix(FolderRef.looseFilesPrefix) }
+    /// Настоящий путь папки (для коллекции файлов это папка, где лежат файлы)
+    var realPath: String { isLooseFiles ? String(path.dropFirst(FolderRef.looseFilesPrefix.count)) : path }
+    var url: URL { URL(fileURLWithPath: realPath, isDirectory: true) }
+    var name: String { FileManager.default.displayName(atPath: realPath) }
 
     init(url: URL) { self.path = url.standardizedFileURL.path }
     init(path: String) { self.path = path }

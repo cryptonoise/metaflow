@@ -42,10 +42,12 @@ extension AppState {
     func pasteMetadata(onto item: MediaItem) {
         guard let clip = metaClipboard else { return }
         let targets = (selectedIDs.contains(item.id) && selectedIDs.count > 1) ? selectedItems : [item]
-        for t in targets {
-            setTitle(clip.title, for: t)
-            setDescription(clip.description, for: t)
-            change(t, .keywords) { $0.keywords = clip.keywords }
+        grouped {
+            for t in targets {
+                setTitle(clip.title, for: t)
+                setDescription(clip.description, for: t)
+                change(t, .keywords) { $0.keywords = clip.keywords }
+            }
         }
     }
 
@@ -77,10 +79,14 @@ extension AppState {
         guard a.runModal() == .alertFirstButtonReturn else { return }
 
         NSApp.keyWindow?.makeFirstResponder(nil)
+        grouped {
+            for item in items {
+                clearField(.title, of: item)
+                clearField(.description, of: item)
+                clearField(.keywords, of: item)
+            }
+        }
         for item in items {
-            clearField(.title, of: item)
-            clearField(.description, of: item)
-            clearField(.keywords, of: item)
             item.pendingClear = true      // в файле очистится при нажатии «Сохранить»
             item.saveError = nil
         }
@@ -117,6 +123,7 @@ extension AppState {
         let targets = selectedIDs.isEmpty ? currentItems : selectedItems
         var occurrences = 0
         var files = 0
+        grouped {
         for item in targets {
             var changed = false
             if inTitles {
@@ -143,6 +150,7 @@ extension AppState {
             }
             if changed { files += 1 }
         }
+        }
         return (occurrences, files)
     }
 
@@ -158,6 +166,7 @@ extension AppState {
         let targets = selectedItems
         let newWords = cleanKeywords(keywords)
 
+        grouped {
         for item in targets {
             if !title.isEmpty { setTitle(item.values.title + title, for: item) }
             if !description.isEmpty { setDescription(item.values.description + description, for: item) }
@@ -173,6 +182,7 @@ extension AppState {
                 }
                 change(item, .keywords) { $0.keywords = list }
             }
+        }
         }
         return targets.count
     }
@@ -220,6 +230,7 @@ extension AppState {
         }
 
         var imported = 0, missing = 0
+        grouped {
         for row in rows.dropFirst() {
             guard let name = cell(row, fIdx)?.lowercased() else { continue }
             var found: MediaItem? = byName[name]
@@ -234,6 +245,7 @@ extension AppState {
                 change(item, .keywords) { $0.keywords = cleaned }
             }
             imported += 1
+        }
         }
         flash(settings.t("csvImported", imported, missing))
     }

@@ -34,6 +34,11 @@ struct MetaFlowApp: App {
     @StateObject private var state = AppState.shared
     @StateObject private var settings = AppSettings.shared
 
+    init() {
+        // Всплывающие подсказки появляются быстрее (по умолчанию в macOS около секунды)
+        UserDefaults.standard.set(500, forKey: "NSInitialToolTipDelay")
+    }
+
     var body: some Scene {
         Window("MetaFlow", id: "main") {
             ContentView()

@@ -24,6 +24,10 @@ struct Theme: Identifiable, Equatable {
     let text: Color
     let secondary: Color
     let border: Color
+    /// Цвет полосы с именем файла; если не задан — берётся из акцентного цвета
+    var headerOverride: Color? = nil
+
+    var headerColor: Color { headerOverride ?? accent.opacity(isDark ? 0.20 : 0.16) }
 
     func name(_ lang: AppLanguage) -> String { lang == .ru ? nameRu : nameEn }
 
@@ -43,7 +47,8 @@ struct Theme: Identifiable, Equatable {
         id: "mint", nameRu: "Мята", nameEn: "Mint", isDark: false,
         window: Color(hex: 0xF3F8F4), sidebar: Color(hex: 0xE3EFE7), card: Color(hex: 0xFCFEFC),
         field: Color(hex: 0xEDF5EF), chip: Color(hex: 0xD9EADF), accent: Color(hex: 0xE5786A),
-        text: Color(hex: 0x22302A), secondary: Color(hex: 0x6B7F74), border: Color(hex: 0xC6DCCD))
+        text: Color(hex: 0x22302A), secondary: Color(hex: 0x6B7F74), border: Color(hex: 0xC6DCCD),
+        headerOverride: Color(hex: 0xD2E8E1))   // нежный аква-зелёный, не совпадает с коралловыми ключами
 
     static let forest = Theme(
         id: "forest", nameRu: "Лес", nameEn: "Forest", isDark: true,
@@ -285,7 +290,7 @@ enum Loc {
         "tipOpenFolder": ("Открыть файлы или папки с фото и видео (⌘O)", "Open files or folders with photos and videos (⌘O)"),
         "tipAddFavorite": ("Добавить папку в избранное", "Add a folder to Favorites"),
         "tipAddFolder": ("Открыть папку", "Open a folder"),
-        "looseFiles": ("Файлы", "Files"),
+        "looseFilesTip": ("Только добавленные файлы из этой папки", "Only the files you added from this folder"),
         "removeFromList": ("Убрать из списка", "Remove from list"),
         "findReplace": ("Найти и заменить", "Find and Replace"),
         "tipFindReplace": ("Найти и заменить текст в метаданных (в выбранных файлах или во всей папке)", "Find and replace text in metadata (selected files or the whole folder)"),
@@ -311,7 +316,6 @@ enum Loc {
         "tabCopyright": ("Copyright", "Copyright"),
         "tabLimits": ("Лимиты", "Limits"),
         "limitsHint": ("Лимиты влияют на цвет счётчиков: когда значение больше лимита, счётчик становится красным.", "Limits control the counter colors: a counter turns red when the value exceeds its limit."),
-        "limitDefault": ("по умолчанию %d", "default %d"),
         "resetLimits": ("Сбросить по умолчанию", "Reset to defaults"),
         "aboutApp": ("О программе MetaFlow", "About MetaFlow"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара", "Drag to resize the sidebar"),
@@ -326,6 +330,13 @@ enum Loc {
         "tipNext": ("Следующий файл (⌘→)", "Next file (⌘→)"),
         "tipEditorSave": ("Сохранить изменения в файлы и закрыть редактор (⌘Return)", "Save changes to the files and close the editor (⌘Return)"),
         "tipEditorCancel": ("Отменить изменения, сделанные в редакторе, и закрыть его (Esc)", "Discard the changes made in the editor and close it (Esc)"),
+        "mixedContent": ("Содержимое разное", "Contents differ"),
+        "tipClose": ("Закрыть редактор (Esc)", "Close the editor (Esc)"),
+        "tipZoomIn": ("Увеличить", "Zoom in"),
+        "tipZoomOut": ("Уменьшить", "Zoom out"),
+        "tipZoomReset": ("Сбросить масштаб", "Reset zoom"),
+        "kindPhoto": ("Фото", "Photo"),
+        "kindVideo": ("Видео", "Video"),
         "tipSelectAll": ("Выделить все файлы / снять выделение", "Select all files / deselect"),
         "showInFinderMenu": ("Показать в проводнике", "Show in Finder"),
         "settingsThumb": ("Размер превью", "Thumbnail size"),

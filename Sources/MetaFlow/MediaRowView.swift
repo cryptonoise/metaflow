@@ -30,6 +30,11 @@ struct MediaRowView: View {
                 .buttonStyle(.plain)
                 .help(settings.t("tipSelectFile"))
 
+                Image(systemName: item.kind == .video ? "video" : "photo")
+                    .font(.system(size: 14))
+                    .foregroundColor(theme.secondary)
+                    .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
+
                 Text(item.url.lastPathComponent)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
@@ -49,7 +54,7 @@ struct MediaRowView: View {
             .padding(.horizontal, Metrics.cardPadding)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.accent.opacity(theme.isDark ? 0.20 : 0.16))
+            .background(theme.headerColor)
 
             // Превью по центру по высоте карточки
             HStack(alignment: .center, spacing: 16) {
@@ -255,11 +260,14 @@ struct SyncedTextField: View {
 
 /// Поле само добавляет слова в карточку: Enter, Tab, запятая или «;» создают блок.
 struct KeywordInput: NSViewRepresentable {
-    let item: MediaItem
-    let state: AppState
     let placeholder: String
     let textColor: Color
     let placeholderColor: Color
+    var fontSize: CGFloat = 13
+    /// Слово готово (Enter, Tab, запятая, «;»)
+    let onAdd: (String) -> Void
+    /// Enter в пустом поле
+    var onEmptyReturn: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSTextField {
         let f = NSTextField()
@@ -268,7 +276,7 @@ struct KeywordInput: NSViewRepresentable {
         f.focusRingType = .none
         f.isEditable = true
         f.isSelectable = true
-        f.font = .systemFont(ofSize: 13)
+        f.font = .systemFont(ofSize: fontSize)
         f.lineBreakMode = .byClipping
         (f.cell as? NSTextFieldCell)?.isScrollable = true
         f.delegate = context.coordinator
@@ -280,7 +288,7 @@ struct KeywordInput: NSViewRepresentable {
         f.textColor = NSColor(textColor)
         f.placeholderAttributedString = NSAttributedString(
             string: placeholder,
-            attributes: [.foregroundColor: NSColor(placeholderColor), .font: NSFont.systemFont(ofSize: 13)])
+            attributes: [.foregroundColor: NSColor(placeholderColor), .font: NSFont.systemFont(ofSize: fontSize)])
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -292,9 +300,7 @@ struct KeywordInput: NSViewRepresentable {
         private func add(_ text: String) {
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
-            let item = parent.item
-            let state = parent.state
-            MainActor.assumeIsolated { state.addKeywords(t, to: item) }
+            parent.onAdd(t)
         }
 
         /// Добавляет текст из поля и очищает его
@@ -325,7 +331,11 @@ struct KeywordInput: NSViewRepresentable {
             case #selector(NSResponder.insertNewline(_:)),
                  #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)),
                  #selector(NSResponder.insertLineBreak(_:)):
-                commit(f)
+                if f.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    parent.onEmptyReturn?()
+                } else {
+                    commit(f)
+                }
                 return true
             case #selector(NSResponder.insertTab(_:)):
                 commit(f)          // Tab тоже добавляет слово и переводит фокус дальше
@@ -350,11 +360,10 @@ struct KeywordsEditor: View {
             ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
                 KeywordChip(keyword: kw, index: index, item: item)
             }
-            KeywordInput(item: item,
-                         state: state,
-                         placeholder: settings.t("addKeyword"),
+            KeywordInput(placeholder: settings.t("addKeyword"),
                          textColor: theme.text,
-                         placeholderColor: theme.secondary)
+                         placeholderColor: theme.secondary,
+                         onAdd: { word in state.addKeywords(word, to: item) })
                 .frame(width: 160, height: 24)
         }
         .padding(8)

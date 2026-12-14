@@ -1,20 +1,115 @@
 import SwiftUI
 import AppKit
 
+// MARK: - Перетаскиваемое всплывающее окно
+
+/// Затемнение окна и панель, которую можно двигать мышкой за верхнюю полосу.
+struct ModalLayer<Content: View>: View {
+    let title: String
+    let content: Content
+    @Environment(\.theme) var theme
+    @State private var offset = CGSize.zero
+    @State private var base = CGSize.zero
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.38)
+                .contentShape(Rectangle())
+
+            VStack(spacing: 0) {
+                // Полоса перетаскивания
+                HStack(spacing: 8) {
+                    Image(systemName: "line.3.horizontal")
+                        .foregroundColor(theme.secondary)
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                    Spacer()
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 11)
+                .background(theme.sidebar)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                        .onChanged { v in
+                            offset = CGSize(width: base.width + v.translation.width,
+                                            height: base.height + v.translation.height)
+                        }
+                        .onEnded { _ in base = offset }
+                )
+
+                Divider().overlay(theme.border)
+
+                content
+            }
+            .background(theme.window)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 22, x: 0, y: 8)
+            .offset(offset)
+        }
+        .foregroundColor(theme.text)
+        .tint(theme.accent)
+    }
+}
+
+// MARK: - Стили полей и кнопок для окон
+
+extension View {
+    /// Текстовое поле без скруглений
+    func flatField(_ theme: Theme) -> some View {
+        self
+            .textFieldStyle(.plain)
+            .font(.system(size: 15))
+            .foregroundColor(theme.text)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(theme.field)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+    }
+}
+
+struct DialogButtonStyle: ButtonStyle {
+    var primary = false
+    @Environment(\.theme) var theme
+    @Environment(\.isEnabled) var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: primary ? .semibold : .medium))
+            .padding(.horizontal, 22)
+            .padding(.vertical, 11)
+            .frame(minWidth: 120)
+            .background(primary
+                        ? theme.accent.opacity(configuration.isPressed ? 0.7 : 1)
+                        : (configuration.isPressed ? theme.accent.opacity(0.35) : theme.field))
+            .foregroundColor(primary ? .white : theme.text)
+            .overlay {
+                if !primary { Rectangle().stroke(theme.border, lineWidth: 1) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
 // MARK: - Найти и заменить
 
 struct FindReplaceView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @Environment(\.dismiss) var dismiss
 
     @State private var find = ""
     @State private var replacement = ""
     @State private var inTitles = true
     @State private var inDescriptions = true
     @State private var inKeywords = true
-    @State private var matchCase = true
+    @State private var matchCase = false
     @State private var wholeWords = true
 
     private var canRun: Bool {
@@ -22,56 +117,61 @@ struct FindReplaceView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(settings.t("findReplace"))
-                .font(.system(size: 17, weight: .semibold))
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settings.t("findLabel")).font(.system(size: 12, weight: .medium))
-                TextField("", text: $find).textFieldStyle(.roundedBorder)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settings.t("replaceLabel")).font(.system(size: 12, weight: .medium))
-                TextField("", text: $replacement).textFieldStyle(.roundedBorder)
-            }
-
-            GroupBox(label: Text(settings.t("searchScope")).font(.system(size: 12, weight: .medium))) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Toggle(settings.t("scopeTitles"), isOn: $inTitles)
-                    Toggle(settings.t("scopeDescriptions"), isOn: $inDescriptions)
-                    Toggle(settings.t("scopeKeywords"), isOn: $inKeywords)
-                }
-                .toggleStyle(.checkbox)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(6)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(settings.t("findLabel")).font(.system(size: 14, weight: .semibold))
+                TextField("", text: $find)
+                    .flatField(theme)
+                    .onSubmit { if canRun { run() } }
             }
 
             VStack(alignment: .leading, spacing: 6) {
+                Text(settings.t("replaceLabel")).font(.system(size: 14, weight: .semibold))
+                TextField("", text: $replacement)
+                    .flatField(theme)
+                    .onSubmit { if canRun { run() } }
+            }
+
+            // Область поиска: три галочки в одну строку
+            VStack(alignment: .leading, spacing: 8) {
+                Text(settings.t("searchScope")).font(.system(size: 14, weight: .semibold))
+                HStack(spacing: 20) {
+                    Toggle(settings.t("scopeTitles"), isOn: $inTitles)
+                    Toggle(settings.t("scopeDescriptions"), isOn: $inDescriptions)
+                    Toggle(settings.t("scopeKeywords"), isOn: $inKeywords)
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+
+            // Параметры поиска: две галочки в одну строку
+            HStack(spacing: 24) {
                 Toggle(settings.t("matchCase"), isOn: $matchCase)
                 Toggle(settings.t("wholeWords"), isOn: $wholeWords)
+                Spacer(minLength: 0)
             }
-            .toggleStyle(.checkbox)
 
             Text(settings.t("replaceTarget", state.findReplaceTargetCount))
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .foregroundColor(theme.secondary)
 
-            HStack {
+            HStack(spacing: 12) {
                 Spacer()
-                Button(settings.t("cancel")) { dismiss() }
+                Button { state.showFindReplace = false } label: { Text(settings.t("cancel")) }
+                    .buttonStyle(DialogButtonStyle())
                     .keyboardShortcut(.cancelAction)
-                Button(settings.t("findReplace")) { run() }
-                    .keyboardShortcut(.defaultAction)
+                Button { run() } label: { Text(settings.t("findReplace")) }
+                    .buttonStyle(DialogButtonStyle(primary: true))
+                    .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canRun)
             }
         }
-        .padding(20)
-        .frame(width: 420)
-        .background(theme.window)
-        .foregroundColor(theme.text)
-        .tint(theme.accent)
-        .preferredColorScheme(theme.isDark ? .dark : .light)
+        .toggleStyle(.checkbox)
+        .font(.system(size: 14))
+        .padding(22)
+        .frame(width: 560)
     }
 
     private func run() {
@@ -81,7 +181,7 @@ struct FindReplaceView: View {
         state.flash(r.occurrences == 0
                     ? settings.t("nothingFound")
                     : settings.t("replaceResult", r.occurrences, r.files))
-        dismiss()
+        state.showFindReplace = false
     }
 }
 
@@ -91,95 +191,148 @@ struct AppendView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @Environment(\.dismiss) var dismiss
 
     @State private var title = ""
     @State private var description = ""
-    @State private var keywords = ""
+    @State private var keywords: [String] = []
     @State private var usePosition = false
     @State private var position = 1
 
     private var canRun: Bool {
-        !title.isEmpty || !description.isEmpty || !parsedKeywords.isEmpty
+        !title.isEmpty || !description.isEmpty || !keywords.isEmpty
     }
 
-    private var parsedKeywords: [String] {
-        cleanKeywords(keywords.split(whereSeparator: { ",;\n".contains($0) }).map(String.init))
+    /// Общее значение поля у всех выбранных файлов (nil — значения разные)
+    private func common(_ keyPath: KeyPath<MetaValues, String>) -> String? {
+        let values = state.selectedItems.map { $0.values[keyPath: keyPath] }
+        guard let first = values.first, values.allSatisfy({ $0 == first }) else { return nil }
+        return first
     }
+
+    private var titlePlaceholder: String { common(\.title) ?? settings.t("mixedContent") }
+    private var descriptionPlaceholder: String { common(\.description) ?? settings.t("mixedContent") }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(settings.t("appendToEnd"))
-                .font(.system(size: 17, weight: .semibold))
-
+        VStack(alignment: .leading, spacing: 16) {
             // «Стопка» превью выбранных файлов
             HStack {
                 Spacer()
-                VStack(spacing: 6) {
+                VStack(spacing: 8) {
                     PhotoStack(items: Array(state.selectedItems.prefix(6)))
                     Text(settings.t("appendSelected", state.selectedItems.count))
-                        .font(.system(size: 12))
+                        .font(.system(size: 14))
                         .foregroundColor(theme.secondary)
                 }
                 Spacer()
             }
-            .padding(.vertical, 4)
 
             Text(settings.t("appendHint"))
-                .font(.system(size: 12))
+                .font(.system(size: 13))
                 .foregroundColor(theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settings.t("title")).font(.system(size: 12, weight: .semibold))
-                TextField("", text: $title).textFieldStyle(.roundedBorder)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(settings.t("title")).font(.system(size: 14, weight: .semibold))
+                TextField("", text: $title, prompt: Text(titlePlaceholder))
+                    .flatField(theme)
+                    .onSubmit { if canRun { run() } }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(settings.t("description")).font(.system(size: 12, weight: .semibold))
-                TextField("", text: $description, axis: .vertical)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(settings.t("description")).font(.system(size: 14, weight: .semibold))
+                TextField("", text: $description, prompt: Text(descriptionPlaceholder), axis: .vertical)
                     .lineLimit(1...3)
-                    .textFieldStyle(.roundedBorder)
+                    .flatField(theme)
+                    .onSubmit { if canRun { run() } }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(settings.t("keywords")).font(.system(size: 12, weight: .semibold))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 10) {
+                    Text(settings.t("keywords")).font(.system(size: 14, weight: .semibold))
                     Spacer()
                     Toggle(settings.t("position"), isOn: $usePosition)
                         .toggleStyle(.checkbox)
                     TextField("", value: $position, format: .number)
-                        .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 56)
+                        .flatField(theme)
+                        .frame(width: 64)
                         .disabled(!usePosition)
+                        .opacity(usePosition ? 1 : 0.5)
                 }
-                TextField("", text: $keywords).textFieldStyle(.roundedBorder)
+                AppendKeywordsField(keywords: $keywords) {
+                    if canRun { run() }
+                }
             }
 
-            HStack {
+            HStack(spacing: 12) {
                 Spacer()
-                Button(settings.t("cancel")) { dismiss() }
+                Button { state.showAppend = false } label: { Text(settings.t("cancel")) }
+                    .buttonStyle(DialogButtonStyle())
                     .keyboardShortcut(.cancelAction)
-                Button(settings.t("apply")) { run() }
-                    .keyboardShortcut(.defaultAction)
+                Button { run() } label: { Text(settings.t("apply")) }
+                    .buttonStyle(DialogButtonStyle(primary: true))
+                    .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canRun)
             }
         }
-        .padding(20)
-        .frame(width: 460)
-        .background(theme.window)
-        .foregroundColor(theme.text)
-        .tint(theme.accent)
-        .preferredColorScheme(theme.isDark ? .dark : .light)
+        .font(.system(size: 14))
+        .padding(22)
+        .frame(width: 600)
     }
 
     private func run() {
         let n = state.appendToSelected(title: title, description: description,
-                                       keywords: parsedKeywords,
+                                       keywords: keywords,
                                        position: usePosition ? max(1, position) : nil)
         state.flash(settings.t("appendResult", n))
-        dismiss()
+        state.showAppend = false
+    }
+}
+
+/// Ключевые слова блоками, как в основном окне: слово + Enter или запятая — появляется блок.
+/// Enter в пустом поле применяет изменения.
+struct AppendKeywordsField: View {
+    @Binding var keywords: [String]
+    let onApply: () -> Void
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+
+    var body: some View {
+        FlowLayout(spacing: 7) {
+            ForEach(keywords, id: \.self) { kw in
+                HStack(spacing: 6) {
+                    Text(kw).font(.system(size: 14))
+                    Button {
+                        keywords.removeAll { $0 == kw }
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .heavy))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(theme.secondary)
+                    .help(settings.t("tipRemoveKeyword"))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(theme.chip)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+            }
+            KeywordInput(placeholder: settings.t("addKeyword"),
+                         textColor: theme.text,
+                         placeholderColor: theme.secondary,
+                         fontSize: 14,
+                         onAdd: { add($0) },
+                         onEmptyReturn: { onApply() })
+                .frame(width: 190, height: 28)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background(theme.field)
+        .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+    }
+
+    private func add(_ text: String) {
+        let parts = text.split(whereSeparator: { ",;\n".contains($0) }).map(String.init)
+        keywords = cleanKeywords(keywords + parts)
     }
 }
 
@@ -195,10 +348,10 @@ struct PhotoStack: View {
                 let t = n > 1 ? Double(i) / Double(n - 1) : 0.5
                 StackThumb(item: item)
                     .rotationEffect(.degrees(-12 + 24 * t))
-                    .offset(x: (t - 0.5) * 34, y: abs(t - 0.5) * 8)
+                    .offset(x: (t - 0.5) * 40, y: abs(t - 0.5) * 10)
             }
         }
-        .frame(width: 240, height: 160)
+        .frame(width: 280, height: 170)
     }
 }
 
@@ -215,10 +368,10 @@ struct StackThumb: View {
                     .scaledToFill()
             }
         }
-        .frame(width: 132, height: 99)
+        .frame(width: 144, height: 108)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.9), lineWidth: 3))
         .shadow(color: .black.opacity(0.35), radius: 3, x: 0, y: 1)
-        .task { image = await ThumbnailLoader.shared.load(item.url, width: 160) }
+        .task { image = await ThumbnailLoader.shared.load(item.url, width: 200) }
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// Редактор файла на всё окно: большое превью, три поля и кнопки навигации.
+/// Редактор файла на всё окно: большое превью в оригинальном качестве, три поля и кнопки навигации.
 /// Это не отдельное окно, а слой поверх содержимого окна программы (перекрывает сайдбар и панели).
 struct EditorView: View {
     @EnvironmentObject var state: AppState
@@ -24,8 +24,12 @@ struct EditorView: View {
     @ViewBuilder
     private func content(_ item: MediaItem) -> some View {
         VStack(spacing: 0) {
-            // Имя файла и позиция в папке
-            HStack {
+            // Имя файла, позиция в папке и крестик закрытия
+            HStack(spacing: 10) {
+                Image(systemName: item.kind == .video ? "video" : "photo")
+                    .font(.system(size: 14))
+                    .foregroundColor(theme.secondary)
+                    .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
                 Text(item.url.lastPathComponent)
                     .font(.system(size: 15, weight: .semibold))
                     .lineLimit(1)
@@ -34,19 +38,25 @@ struct EditorView: View {
                 Text("\(state.editorIndex + 1) / \(state.editorItems.count)")
                     .font(.system(size: 14, weight: .semibold).monospacedDigit())
                     .foregroundColor(theme.accent)
+                Button { state.editorCancel() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .bold))
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(theme.text)
+                .help(settings.t("tipClose"))
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 10)
-            .background(theme.accent.opacity(theme.isDark ? 0.20 : 0.16))
+            .padding(.vertical, 9)
+            .background(theme.headerColor)
 
-            // Большое превью
+            // Большое превью с масштабированием
             ZStack {
                 theme.card
                 if let image {
-                    Image(nsImage: image)
-                        .resizable()
-                        .scaledToFit()
-                        .padding(12)
+                    ZoomableImageView(image: image)
+                        .id(item.id)
                 } else {
                     ProgressView()
                 }
@@ -56,13 +66,11 @@ struct EditorView: View {
 
             Divider().overlay(theme.border.opacity(0.6))
 
-            // Поля метаданных
+            // Поля метаданных на всю ширину окна
             EditorFields(item: item)
                 .id(item.id)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .frame(maxWidth: 980)
-                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
 
             Divider().overlay(theme.border.opacity(0.6))
 
@@ -119,29 +127,196 @@ struct EditorView: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
         }
         .task(id: item.id) { await loadPreview(item) }
     }
 
     private func loadPreview(_ item: MediaItem) async {
-        let big = 1600
-        // Пока грузится большое превью, показываем то, что уже есть в кэше
-        image = ThumbnailLoader.shared.cached(item.url, width: big)
+        // Пока грузится оригинал, показываем то, что уже есть в кэше превью
+        image = ThumbnailLoader.shared.cached(item.url, width: 1600)
             ?? ThumbnailLoader.shared.cached(item.url, width: Int(settings.thumbSize))
-        let loaded = await ThumbnailLoader.shared.load(item.url, width: big)
-        if Task.isCancelled { return }
-        if let loaded { image = loaded }
+        if let full = await FullImageLoader.load(url: item.url, kind: item.kind) {
+            if Task.isCancelled { return }
+            image = full
+        }
 
-        // Заранее грузим соседние фото, чтобы листание было быстрым
+        // Заранее готовим превью соседних файлов (оригиналы не грузим, чтобы не расходовать память)
         let n = state.editorItems.count
         if n > 1 {
             for delta in [1, -1] {
                 let neighbor = state.editorItems[(state.editorIndex + delta + n) % n]
-                _ = await ThumbnailLoader.shared.load(neighbor.url, width: big)
+                _ = await ThumbnailLoader.shared.load(neighbor.url, width: 1600)
                 if Task.isCancelled { return }
             }
         }
+    }
+}
+
+// MARK: - Масштабирование и перемещение изображения
+
+struct ZoomableImageView: View {
+    let image: NSImage
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+    @State private var zoom: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var dragBase: CGSize?
+    @State private var viewSize: CGSize = .zero
+
+    private let maxZoom: CGFloat = 8
+
+    /// Размер изображения при масштабе «по размеру окна»
+    private var fitSize: CGSize {
+        let iw = max(image.size.width, 1), ih = max(image.size.height, 1)
+        guard viewSize.width > 0, viewSize.height > 0 else { return .zero }
+        let scale = min(viewSize.width / iw, viewSize.height / ih)
+        return CGSize(width: iw * scale, height: ih * scale)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: fitSize.width * zoom, height: fitSize.height * zoom)
+                    .offset(offset)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .clipped()
+            .contentShape(Rectangle())
+            .gesture(
+                // Зажать кнопку мыши и двигать — перемещение увеличенного изображения
+                DragGesture(minimumDistance: 1)
+                    .onChanged { v in
+                        if dragBase == nil { dragBase = offset }
+                        let base = dragBase ?? .zero
+                        offset = clamp(CGSize(width: base.width + v.translation.width,
+                                              height: base.height + v.translation.height), zoom: zoom)
+                    }
+                    .onEnded { _ in dragBase = nil }
+            )
+            .background(
+                ZoomEventCatcher(
+                    onScroll: { delta, anchor in setZoom(zoom * exp(delta), anchor: anchor) },
+                    onMagnify: { m, anchor in setZoom(zoom * (1 + m), anchor: anchor) })
+            )
+            .overlay(alignment: .bottomTrailing) { controls }
+            .onAppear { viewSize = geo.size }
+            .onChange(of: geo.size) { _, new in
+                viewSize = new
+                offset = clamp(offset, zoom: zoom)
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 4) {
+            Text("\(Int((zoom * 100).rounded()))%")
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundColor(theme.secondary)
+                .frame(width: 48)
+            zoomButton("minus.magnifyingglass", tip: settings.t("tipZoomOut")) { setZoom(zoom / 1.25, anchor: nil) }
+            zoomButton("plus.magnifyingglass", tip: settings.t("tipZoomIn")) { setZoom(zoom * 1.25, anchor: nil) }
+            zoomButton("arrow.up.left.and.down.right.magnifyingglass", tip: settings.t("tipZoomReset")) {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    zoom = 1
+                    offset = .zero
+                }
+            }
+        }
+        .padding(6)
+        .background(theme.sidebar.opacity(0.92))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .padding(14)
+    }
+
+    private func zoomButton(_ icon: String, tip: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17))
+                .frame(width: 30, height: 26)
+        }
+        .buttonStyle(.plain)
+        .foregroundColor(theme.text)
+        .help(tip)
+    }
+
+    /// Масштаб вокруг точки (координаты от центра окна изображения); nil — вокруг центра
+    private func setZoom(_ target: CGFloat, anchor: CGPoint?) {
+        let z = min(maxZoom, max(1, target))
+        let k = z / zoom
+        let q = anchor ?? .zero
+        var o = CGSize(width: q.x + (offset.width - q.x) * k, height: q.y + (offset.height - q.y) * k)
+        if z == 1 { o = .zero }
+        zoom = z
+        offset = clamp(o, zoom: z)
+    }
+
+    /// Не даём утащить изображение за границы окна
+    private func clamp(_ o: CGSize, zoom z: CGFloat) -> CGSize {
+        let maxX = max(0, (fitSize.width * z - viewSize.width) / 2)
+        let maxY = max(0, (fitSize.height * z - viewSize.height) / 2)
+        return CGSize(width: min(maxX, max(-maxX, o.width)), height: min(maxY, max(-maxY, o.height)))
+    }
+}
+
+/// Ловит колесо мыши и щипок на трекпаде над своей областью. Клики и перетаскивание пропускает дальше.
+struct ZoomEventCatcher: NSViewRepresentable {
+    let onScroll: (CGFloat, CGPoint) -> Void
+    let onMagnify: (CGFloat, CGPoint) -> Void
+
+    final class CatcherView: NSView {
+        var monitor: Any?
+        var onScroll: ((CGFloat, CGPoint) -> Void)?
+        var onMagnify: ((CGFloat, CGPoint) -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }   // мышь проходит сквозь
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            removeMonitor()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] event in
+                guard let self, let win = self.window, event.window === win else { return event }
+                let p = self.convert(event.locationInWindow, from: nil)
+                guard self.bounds.contains(p) else { return event }
+                // точка относительно центра, ось Y сверху вниз (как в SwiftUI)
+                let q = CGPoint(x: p.x - self.bounds.width / 2, y: self.bounds.height / 2 - p.y)
+                if event.type == .scrollWheel {
+                    let d = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY * 0.01 : event.scrollingDeltaY * 0.1
+                    self.onScroll?(d, q)
+                } else {
+                    self.onMagnify?(event.magnification, q)
+                }
+                return nil
+            }
+        }
+
+        func removeMonitor() {
+            if let m = monitor { NSEvent.removeMonitor(m) }
+            monitor = nil
+        }
+
+        deinit { removeMonitor() }
+    }
+
+    func makeNSView(context: Context) -> CatcherView {
+        let v = CatcherView()
+        v.onScroll = onScroll
+        v.onMagnify = onMagnify
+        return v
+    }
+
+    func updateNSView(_ v: CatcherView, context: Context) {
+        v.onScroll = onScroll
+        v.onMagnify = onMagnify
+    }
+
+    static func dismantleNSView(_ v: CatcherView, coordinator: ()) {
+        v.removeMonitor()
     }
 }
 
@@ -157,7 +332,7 @@ struct EditorFields: View {
     private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : theme.secondary }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             FieldHeader(title: settings.t("title"), count: item.values.title.count,
                         limit: settings.limitTitle, color: titleColor,
                         hasValue: !item.values.title.isEmpty) {
