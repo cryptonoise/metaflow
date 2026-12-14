@@ -105,6 +105,15 @@ final class AppSettings: ObservableObject {
     @Published var copyrightText: String { didSet { d.set(copyrightText, forKey: "copyrightText") } }
     @Published var favorites: [String] { didSet { d.set(favorites, forKey: "favorites") } }
     @Published var thumbSize: Double { didSet { d.set(thumbSize, forKey: "thumbSize") } }
+    @Published var limitTitle: Int {
+        didSet { if limitTitle < 1 { limitTitle = 1 }; d.set(limitTitle, forKey: "limitTitle") }
+    }
+    @Published var limitDescription: Int {
+        didSet { if limitDescription < 1 { limitDescription = 1 }; d.set(limitDescription, forKey: "limitDescription") }
+    }
+    @Published var limitKeywords: Int {
+        didSet { if limitKeywords < 1 { limitKeywords = 1 }; d.set(limitKeywords, forKey: "limitKeywords") }
+    }
 
     var theme: Theme { Theme.all.first { $0.id == themeID } ?? .dark }
 
@@ -115,11 +124,20 @@ final class AppSettings: ObservableObject {
         copyrightText = d.string(forKey: "copyrightText") ?? ""
         favorites = d.stringArray(forKey: "favorites") ?? []
         thumbSize = (d.object(forKey: "thumbSize") as? Double) ?? 200
+        limitTitle = max(1, (d.object(forKey: "limitTitle") as? Int) ?? Limits.defaultTitle)
+        limitDescription = max(1, (d.object(forKey: "limitDescription") as? Int) ?? Limits.defaultDescription)
+        limitKeywords = max(1, (d.object(forKey: "limitKeywords") as? Int) ?? Limits.defaultKeywords)
     }
 
     func addFavorite(_ url: URL) {
         let p = url.standardizedFileURL.path
         if !favorites.contains(p) { favorites.append(p) }
+    }
+
+    func resetLimits() {
+        limitTitle = Limits.defaultTitle
+        limitDescription = Limits.defaultDescription
+        limitKeywords = Limits.defaultKeywords
     }
 
     func removeFavorite(_ path: String) {
@@ -156,7 +174,7 @@ enum Loc {
         "save": ("Сохранить", "Save"),
         "undo": ("Отменить", "Undo"),
         "redo": ("Повторить", "Redo"),
-        "openFolder": ("Открыть папку…", "Open Folder…"),
+        "openFolder": ("Открыть…", "Open…"),
         "addFavorite": ("Добавить в избранное…", "Add Favorite…"),
         "addToFavorites": ("Добавить в избранное", "Add to Favorites"),
         "removeFromFavorites": ("Убрать из избранного", "Remove from Favorites"),
@@ -172,7 +190,6 @@ enum Loc {
         "saving": ("Сохранение %d из %d…", "Saving %d of %d…"),
         "saved": ("Сохранено: %d", "Saved: %d"),
         "saveFailed": ("Не удалось сохранить: %d", "Failed to save: %d"),
-        "keywordLimit": ("Лимит ключевых слов — %d", "Keyword limit is %d"),
         "unsavedTitle": ("Есть несохранённые изменения", "You have unsaved changes"),
         "unsavedMessage": ("Изменено файлов: %d. Сохранить перед продолжением?", "%d file(s) modified. Save before continuing?"),
         "dontSave": ("Не сохранять", "Don’t Save"),
@@ -184,6 +201,7 @@ enum Loc {
         "settingsCopyrightToggle": ("Записывать Copyright в файлы", "Write Copyright into files"),
         "settingsCopyrightPlaceholder": ("Copyright", "Copyright"),
         "chooseFolder": ("Выберите папку", "Choose a folder"),
+        "chooseFilesOrFolders": ("Выберите файлы или папки", "Choose files or folders"),
         "choose": ("Выбрать", "Choose"),
         "selectAll": ("Выделить все", "Select all"),
         "selectedCount": ("Выбрано: %d", "Selected: %d"),
@@ -193,11 +211,11 @@ enum Loc {
         "exportCSVTip": ("Экспорт метаданных выбранных файлов (или всех файлов папки) в CSV", "Export metadata of the selected files (or all files in the folder) to CSV"),
         "clearSelected": ("Очистить метаданные выбранных файлов", "Clear metadata of selected files"),
         "clearConfirmTitle": ("Очистить метаданные для выбранных файлов?", "Clear metadata for the selected files?"),
-        "clearConfirmText": ("Файлов: %d. Будут удалены только заголовок, описание, ключевые слова и copyright. Остальные метаданные не затрагиваются.",
-                             "Files: %d. Only title, description, keywords and copyright will be removed. Other metadata stays untouched."),
+        "clearConfirmText": ("Файлов: %d. Будут очищены только заголовок, описание, ключевые слова и copyright. Остальные метаданные не затрагиваются. В файлах изменения применятся после нажатия «Сохранить».",
+                             "Files: %d. Only title, description, keywords and copyright will be cleared. Other metadata stays untouched. Changes are written to the files when you press Save."),
         "clearAction": ("Очистить", "Clear"),
         "clearing": ("Очистка метаданных…", "Clearing metadata…"),
-        "cleared": ("Очищено файлов: %d", "Files cleared: %d"),
+        "cleared": ("Очищено в программе: %d. Применится при сохранении", "Cleared in the app: %d. Applied on Save"),
         "rewrite": ("Перезаписать метаданные в файл", "Rewrite metadata into the file"),
         "rewritten": ("Записано в файл: %@", "Written to file: %@"),
         "clearField": ("Очистить поле", "Clear field"),
@@ -213,9 +231,39 @@ enum Loc {
         "tipUndo": ("Отменить последнее изменение (⌘Z)", "Undo the last change (⌘Z)"),
         "tipRedo": ("Повторить отменённое изменение (⇧⌘Z)", "Redo the undone change (⇧⌘Z)"),
         "tipSave": ("Сохранить все изменения в файлы (⌘S)", "Save all changes to files (⌘S)"),
-        "tipOpenFolder": ("Открыть папку с фото и видео (⌘O)", "Open a folder with photos and videos (⌘O)"),
+        "tipOpenFolder": ("Открыть файлы или папки с фото и видео (⌘O)", "Open files or folders with photos and videos (⌘O)"),
         "tipAddFavorite": ("Добавить папку в избранное", "Add a folder to Favorites"),
         "tipAddFolder": ("Открыть папку", "Open a folder"),
+        "looseFiles": ("Файлы", "Files"),
+        "removeFromList": ("Убрать из списка", "Remove from list"),
+        "findReplace": ("Найти и заменить", "Find and Replace"),
+        "tipFindReplace": ("Найти и заменить текст в метаданных (в выбранных файлах или во всей папке)", "Find and replace text in metadata (selected files or the whole folder)"),
+        "findLabel": ("Искать:", "Find:"),
+        "replaceLabel": ("Заменить на:", "Replace with:"),
+        "searchScope": ("Область поиска", "Search in"),
+        "scopeTitles": ("Заголовки", "Titles"),
+        "scopeDescriptions": ("Описания", "Descriptions"),
+        "scopeKeywords": ("Ключевые слова", "Keywords"),
+        "matchCase": ("Учитывать регистр букв", "Match case"),
+        "wholeWords": ("Только целые слова", "Whole words only"),
+        "replaceTarget": ("Будет применено к файлам: %d", "Will be applied to files: %d"),
+        "replaceResult": ("Заменено вхождений: %d, файлов: %d", "Replacements: %d, files: %d"),
+        "nothingFound": ("Ничего не найдено", "Nothing found"),
+        "appendToEnd": ("Добавить в конец", "Append"),
+        "tipAppend": ("Добавить текст в конец заголовков и описаний и ключевые слова всем выбранным файлам (нужно выбрать несколько файлов)", "Append text to titles and descriptions and add keywords for all selected files (select several files first)"),
+        "appendHint": ("Текст будет добавлен в конец заголовка и описания каждого выбранного файла. Ключевые слова через запятую.", "The text is appended to the end of every selected file’s title and description. Keywords are comma-separated."),
+        "appendSelected": ("Выбрано файлов: %d", "Selected files: %d"),
+        "position": ("Позиция", "Position"),
+        "apply": ("Применить", "Apply"),
+        "appendResult": ("Добавлено в файлов: %d", "Appended to files: %d"),
+        "tabAppearance": ("Оформление", "Appearance"),
+        "tabCopyright": ("Copyright", "Copyright"),
+        "tabLimits": ("Лимиты", "Limits"),
+        "limitsHint": ("Лимиты влияют на цвет счётчиков: когда значение больше лимита, счётчик становится красным.", "Limits control the counter colors: a counter turns red when the value exceeds its limit."),
+        "limitDefault": ("по умолчанию %d", "default %d"),
+        "resetLimits": ("Сбросить по умолчанию", "Reset to defaults"),
+        "aboutApp": ("О программе MetaFlow", "About MetaFlow"),
+        "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара", "Drag to resize the sidebar"),
         "tipSelectAll": ("Выделить все файлы / снять выделение", "Select all files / deselect"),
         "showInFinderMenu": ("Показать в проводнике", "Show in Finder"),
         "settingsThumb": ("Размер превью", "Thumbnail size"),

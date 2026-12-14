@@ -4,20 +4,49 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 APP="build/MetaFlow.app"
-ET_VERSION="13.68"
+ET_DIR="Resources/exiftool"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
 echo "▸ MetaFlow ${VERSION}"
 
-# 1. ExifTool (если его нет в Resources — скачается автоматически)
-if [ ! -f Resources/exiftool/exiftool ]; then
-    echo "→ Скачиваю ExifTool ${ET_VERSION}…"
-    mkdir -p Resources
-    curl -fsSL "https://codeload.github.com/exiftool/exiftool/tar.gz/refs/tags/${ET_VERSION}" -o /tmp/exiftool.tgz
-    rm -rf Resources/exiftool "/tmp/exiftool-${ET_VERSION}"
-    tar xzf /tmp/exiftool.tgz -C /tmp
-    mv "/tmp/exiftool-${ET_VERSION}" Resources/exiftool
-    rm -rf Resources/exiftool/{t,html,arg_files,build_geolocation,build_tag_lookup,config_files,fmt_files,validate}
+# 1. ExifTool: всегда последняя версия с официального сайта
+LATEST=$(curl -fsSL --max-time 15 https://exiftool.org/ver.txt 2>/dev/null | tr -d '[:space:]' || true)
+if ! [[ "${LATEST}" =~ ^[0-9]+\.[0-9]+$ ]]; then LATEST=""; fi
+
+INSTALLED=""
+if [ -f "${ET_DIR}/exiftool" ]; then
+    INSTALLED=$(perl "${ET_DIR}/exiftool" -ver 2>/dev/null || true)
 fi
+
+download_exiftool() {
+    local tmp src=""
+    tmp="$(mktemp -d)"
+    if [ -n "${LATEST}" ]; then
+        echo "→ Скачиваю ExifTool ${LATEST} с exiftool.org…"
+        if curl -fsSL "https://exiftool.org/Image-ExifTool-${LATEST}.tar.gz" -o "${tmp}/et.tgz" \
+            && tar xzf "${tmp}/et.tgz" -C "${tmp}"; then
+            src="${tmp}/Image-ExifTool-${LATEST}"
+        fi
+    fi
+    if [ -z "${src}" ] || [ ! -f "${src}/exiftool" ]; then
+        echo "→ exiftool.org недоступен, беру официальный репозиторий ExifTool на GitHub…"
+        curl -fsSL "https://codeload.github.com/exiftool/exiftool/tar.gz/refs/heads/master" -o "${tmp}/et.tgz"
+        tar xzf "${tmp}/et.tgz" -C "${tmp}"
+        src="${tmp}/exiftool-master"
+    fi
+    rm -rf "${ET_DIR}"
+    mkdir -p Resources
+    mv "${src}" "${ET_DIR}"
+    rm -rf "${ET_DIR}/t" "${ET_DIR}/html" "${ET_DIR}/arg_files" "${ET_DIR}/build_geolocation" \
+           "${ET_DIR}/build_tag_lookup" "${ET_DIR}/config_files" "${ET_DIR}/fmt_files" "${ET_DIR}/validate"
+    rm -rf "${tmp}"
+}
+
+if [ -z "${INSTALLED}" ] || { [ -n "${LATEST}" ] && [ "${LATEST}" != "${INSTALLED}" ]; }; then
+    download_exiftool
+elif [ -z "${LATEST}" ]; then
+    echo "! Не удалось проверить новую версию ExifTool, использую установленную ${INSTALLED}"
+fi
+echo "▸ ExifTool $(perl "${ET_DIR}/exiftool" -ver)"
 
 # 2. Сборка
 echo "→ Собираю…"
@@ -29,7 +58,7 @@ rm -rf "${APP}"
 mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
 cp "${BIN}" "${APP}/Contents/MacOS/MetaFlow"
 cp Resources/Info.plist "${APP}/Contents/Info.plist"
-cp -R Resources/exiftool "${APP}/Contents/Resources/exiftool"
+cp -R "${ET_DIR}" "${APP}/Contents/Resources/exiftool"
 chmod +x "${APP}/Contents/Resources/exiftool/exiftool"
 
 # 4. Иконка из icon.png (квадратный PNG)

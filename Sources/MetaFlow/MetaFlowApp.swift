@@ -41,7 +41,7 @@ struct MetaFlowApp: App {
                 .environmentObject(settings)
                 .environment(\.theme, settings.theme)
                 .frame(minWidth: 900, minHeight: 560)
-                .onOpenURL { url in Task { @MainActor in AppState.shared.openFolder(url) } }
+                .onOpenURL { url in Task { @MainActor in AppState.shared.openURLs([url]) } }
         }
         .defaultSize(width: 1200, height: 800)
         .commands {
@@ -62,8 +62,11 @@ struct AppCommands: Commands {
     @ObservedObject var settings: AppSettings
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button(settings.t("aboutApp")) { showAboutPanel() }
+        }
         CommandGroup(replacing: .newItem) {
-            Button(settings.t("openFolder")) { state.chooseFoldersToOpen() }
+            Button(settings.t("openFolder")) { state.chooseToOpen() }
                 .keyboardShortcut("o")
             Button(settings.t("addFavorite")) { state.chooseFavoriteFolders() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
@@ -81,5 +84,24 @@ struct AppCommands: Commands {
                 .keyboardShortcut("z", modifiers: [.command, .shift])
                 .disabled(!state.canRedo)
         }
+    }
+}
+
+/// Окно «О программе»: версия MetaFlow (из Info.plist) и версия встроенного ExifTool
+@MainActor
+func showAboutPanel() {
+    Task {
+        let exif = await ExifToolService.version() ?? "—"
+        let para = NSMutableParagraphStyle()
+        para.alignment = .center
+        let credits = NSAttributedString(
+            string: "ExifTool \(exif)\nexiftool.org",
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 11),
+                .foregroundColor: NSColor.secondaryLabelColor,
+                .paragraphStyle: para,
+            ])
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+        NSApp.activate(ignoringOtherApps: true)
     }
 }

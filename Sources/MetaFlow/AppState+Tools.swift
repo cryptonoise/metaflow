@@ -62,7 +62,7 @@ extension AppState {
         }
     }
 
-    // MARK: - Очистка метаданных выбранных файлов
+    // MARK: - Очистка метаданных выбранных файлов (применяется при сохранении)
 
     func clearSelectedMetadata() {
         let items = selectedItems
@@ -76,26 +76,105 @@ extension AppState {
         a.addButton(withTitle: settings.t("cancel"))
         guard a.runModal() == .alertFirstButtonReturn else { return }
 
-        isSaving = true
-        status = settings.t("clearing")
-        Task {
-            let files = items.map { (id: $0.id, url: $0.url, kind: $0.kind) }
-            let errors = await ExifToolService.clear(files: files)
-            var ok = 0
-            for item in items {
-                if let e = errors[item.id] {
-                    item.saveError = e
-                } else {
-                    item.values = MetaValues()
-                    item.saved = MetaValues()
-                    item.saveError = nil
-                    ok += 1
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        for item in items {
+            clearField(.title, of: item)
+            clearField(.description, of: item)
+            clearField(.keywords, of: item)
+            item.pendingClear = true      // в файле очистится при нажатии «Сохранить»
+            item.saveError = nil
+        }
+        recount()
+        flash(settings.t("cleared", items.count))
+    }
+
+    // MARK: - Найти и заменить
+
+    /// Заменяет текст в метаданных выбранных файлов (если ничего не выбрано — всех файлов папки).
+    /// Изменения только в программе, в файлы пишутся по кнопке «Сохранить».
+    func findReplace(find: String, replaceWith: String,
+                     inTitles: Bool, inDescriptions: Bool, inKeywords: Bool,
+                     matchCase: Bool, wholeWords: Bool) -> (occurrences: Int, files: Int) {
+        guard !find.isEmpty else { return (0, 0) }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+
+        var pattern = NSRegularExpression.escapedPattern(for: find)
+        if wholeWords {
+            // «cat» найдёт cat, но не catalog и concatenate
+            pattern = "(?<![\\p{L}\\p{N}_])" + pattern + "(?![\\p{L}\\p{N}_])"
+        }
+        guard let regex = try? NSRegularExpression(pattern: pattern,
+                                                    options: matchCase ? [] : [.caseInsensitive]) else { return (0, 0) }
+        let template = NSRegularExpression.escapedTemplate(for: replaceWith)
+
+        func apply(_ text: String) -> (String, Int) {
+            let range = NSRange(text.startIndex..., in: text)
+            let n = regex.numberOfMatches(in: text, options: [], range: range)
+            guard n > 0 else { return (text, 0) }
+            return (regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: template), n)
+        }
+
+        let targets = selectedIDs.isEmpty ? currentItems : selectedItems
+        var occurrences = 0
+        var files = 0
+        for item in targets {
+            var changed = false
+            if inTitles {
+                let (t, n) = apply(item.values.title)
+                if n > 0 { setTitle(t, for: item); occurrences += n; changed = true }
+            }
+            if inDescriptions {
+                let (d, n) = apply(item.values.description)
+                if n > 0 { setDescription(d, for: item); occurrences += n; changed = true }
+            }
+            if inKeywords {
+                var total = 0
+                let replaced = item.values.keywords.map { kw -> String in
+                    let (r, n) = apply(kw)
+                    total += n
+                    return r
+                }
+                if total > 0 {
+                    let cleaned = cleanKeywords(replaced)
+                    change(item, .keywords) { $0.keywords = cleaned }
+                    occurrences += total
+                    changed = true
                 }
             }
-            isSaving = false
-            recount()
-            flash(settings.t("cleared", ok))
+            if changed { files += 1 }
         }
+        return (occurrences, files)
+    }
+
+    /// Сколько файлов затронет «Найти и заменить»
+    var findReplaceTargetCount: Int { selectedIDs.isEmpty ? currentItems.count : selectedIDs.count }
+
+    // MARK: - Добавить в конец (для нескольких выбранных файлов)
+
+    /// Дописывает текст в конец заголовков и описаний и добавляет ключевые слова.
+    /// Если `position` задана (с 1), новые слова вставляются на это место, остальные сдвигаются дальше.
+    func appendToSelected(title: String, description: String, keywords: [String], position: Int?) -> Int {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        let targets = selectedItems
+        let newWords = cleanKeywords(keywords)
+
+        for item in targets {
+            if !title.isEmpty { setTitle(item.values.title + title, for: item) }
+            if !description.isEmpty { setDescription(item.values.description + description, for: item) }
+            if !newWords.isEmpty {
+                var list = item.values.keywords
+                let existing = Set(list.map { $0.lowercased() })
+                let fresh = newWords.filter { !existing.contains($0.lowercased()) }
+                guard !fresh.isEmpty else { continue }
+                if let p = position {
+                    list.insert(contentsOf: fresh, at: min(max(p - 1, 0), list.count))
+                } else {
+                    list += fresh
+                }
+                change(item, .keywords) { $0.keywords = list }
+            }
+        }
+        return targets.count
     }
 
     // MARK: - CSV: импорт
@@ -151,7 +230,7 @@ extension AppState {
             if let d = cell(row, dIdx) { setDescription(d, for: item) }
             if let k = cell(row, kIdx) {
                 let list = k.split(whereSeparator: { ",;|\n".contains($0) }).map(String.init)
-                let cleaned = Array(cleanKeywords(list).prefix(Limits.keywords))
+                let cleaned = cleanKeywords(list)
                 change(item, .keywords) { $0.keywords = cleaned }
             }
             imported += 1

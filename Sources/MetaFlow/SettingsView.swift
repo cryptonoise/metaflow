@@ -2,8 +2,24 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
-    @Environment(\.theme) var theme
 
+    var body: some View {
+        TabView {
+            AppearanceTab()
+                .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
+            CopyrightTab()
+                .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
+            LimitsTab()
+                .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
+        }
+        .frame(width: 540, height: 440)
+    }
+}
+
+// MARK: - Оформление
+
+struct AppearanceTab: View {
+    @EnvironmentObject var settings: AppSettings
     private let columns = [GridItem(.adaptive(minimum: 130), spacing: 12)]
 
     var body: some View {
@@ -40,7 +56,18 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }
+        }
+        .formStyle(.grouped)
+    }
+}
 
+// MARK: - Copyright
+
+struct CopyrightTab: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
             Section {
                 Toggle(settings.t("settingsCopyrightToggle"), isOn: $settings.copyrightEnabled)
                     .toggleStyle(.switch)
@@ -50,10 +77,48 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }
+
+// MARK: - Лимиты
+
+struct LimitsTab: View {
+    @EnvironmentObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                limitRow(settings.t("title"), $settings.limitTitle, Limits.defaultTitle)
+                limitRow(settings.t("description"), $settings.limitDescription, Limits.defaultDescription)
+                limitRow(settings.t("keywords"), $settings.limitKeywords, Limits.defaultKeywords)
+            } footer: {
+                Text(settings.t("limitsHint"))
+            }
+
+            Section {
+                Button(settings.t("resetLimits")) { settings.resetLimits() }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func limitRow(_ label: String, _ value: Binding<Int>, _ defaultValue: Int) -> some View {
+        LabeledContent(label) {
+            HStack(spacing: 8) {
+                Text(settings.t("limitDefault", defaultValue))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+                TextField("", value: value, format: .number)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 64)
+                Stepper("", value: value, in: 1...9999)
+                    .labelsHidden()
+            }
+        }
+    }
+}
+
+// MARK: - Образец темы
 
 struct ThemeSwatch: View {
     let theme: Theme

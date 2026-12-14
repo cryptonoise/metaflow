@@ -6,9 +6,9 @@ enum MediaKind { case photo, video }
 enum Field { case title, description, keywords }
 
 enum Limits {
-    static let title = 100
-    static let description = 200
-    static let keywords = 49
+    static let defaultTitle = 100
+    static let defaultDescription = 200
+    static let defaultKeywords = 49
     static let supportedExtensions: Set<String> = ["jpg", "jpeg", "mov", "mp4"]
 }
 
@@ -37,8 +37,10 @@ final class MediaItem: ObservableObject, Identifiable {
     @Published var values = MetaValues()
     @Published var saved = MetaValues()
     @Published var saveError: String?
+    /// Метаданные помечены на очистку: в файле будут удалены все поля заголовка, описания, слов и copyright при сохранении
+    @Published var pendingClear = false
 
-    var isModified: Bool { values != saved }
+    var isModified: Bool { values != saved || pendingClear }
 
     init(url: URL) {
         self.url = url
@@ -48,10 +50,17 @@ final class MediaItem: ObservableObject, Identifiable {
 }
 
 struct FolderRef: Identifiable, Hashable {
+    /// Служебный путь: коллекция отдельно добавленных файлов
+    static let looseFilesPath = "::metaflow-files::"
+    static var looseFiles: FolderRef { FolderRef(path: looseFilesPath) }
+
     let path: String
     var id: String { path }
+    var isLooseFiles: Bool { path == FolderRef.looseFilesPath }
     var url: URL { URL(fileURLWithPath: path, isDirectory: true) }
-    var name: String { FileManager.default.displayName(atPath: path) }
+    var name: String {
+        isLooseFiles ? AppSettings.shared.t("looseFiles") : FileManager.default.displayName(atPath: path)
+    }
 
     init(url: URL) { self.path = url.standardizedFileURL.path }
     init(path: String) { self.path = path }

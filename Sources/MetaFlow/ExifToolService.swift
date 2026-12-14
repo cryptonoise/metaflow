@@ -5,6 +5,8 @@ struct WriteJob {
     let url: URL
     let kind: MediaKind
     let values: MetaValues
+    /// Сначала очистить все поля заголовка/описания/слов/copyright, затем записать значения
+    var clearFirst = false
 }
 
 enum ExifToolError: LocalizedError {
@@ -261,6 +263,15 @@ enum ExifToolService {
         return []
     }
 
+    /// Версия встроенного ExifTool
+    static func version() async -> String? {
+        await Task.detached(priority: .utility) { () -> String? in
+            guard let r = try? runSync(["-ver"]) else { return nil }
+            let s = String(decoding: r.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            return s.isEmpty ? nil : s
+        }.value
+    }
+
     // MARK: Запись
 
     struct Command {
@@ -271,8 +282,10 @@ enum ExifToolService {
 
     /// Возвращает ошибки по id задания. Нет записи — значит файл обработан успешно.
     static func write(jobs: [WriteJob], copyright: String?) async -> [UUID: String] {
-        await execute(jobs.map {
-            Command(id: $0.id, url: $0.url, args: MetadataMapping.writeArgs(for: $0, copyright: copyright))
+        await execute(jobs.map { job in
+            var args: [String] = job.clearFirst ? MetadataMapping.clearArgs(kind: job.kind) : []
+            args += MetadataMapping.writeArgs(for: job, copyright: copyright)
+            return Command(id: job.id, url: job.url, args: args)
         })
     }
 

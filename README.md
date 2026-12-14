@@ -8,17 +8,16 @@
 Заголовок · Описание · Ключевые слова · Copyright — для фото и видео, в одном окне.
 
 <p>
-  <img src="https://img.shields.io/badge/version-1.3-19B5C9?style=for-the-badge" alt="version">
+  <img src="https://img.shields.io/badge/version-1.4-19B5C9?style=for-the-badge" alt="version">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS">
   <img src="https://img.shields.io/badge/Swift-5.9-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift">
   <img src="https://img.shields.io/badge/SwiftUI-native-0A84FF?style=for-the-badge" alt="SwiftUI">
-  <img src="https://img.shields.io/badge/ExifTool-13.68-8A9499?style=for-the-badge" alt="ExifTool">
+  <img src="https://img.shields.io/badge/ExifTool-latest-8A9499?style=for-the-badge" alt="ExifTool">
 </p>
 
 <p>
   <a href="#-возможности">Возможности</a> ·
   <a href="#-сборка">Сборка</a> ·
-  <a href="#-интерфейс">Интерфейс</a> ·
   <a href="#-поля-метаданных">Поля метаданных</a> ·
   <a href="#-csv">CSV</a> ·
   <a href="#-структура-проекта">Структура</a>
@@ -32,30 +31,45 @@
 
 | | Что умеет |
 |---|---|
-| 📁 **Папки** | Избранные папки и временно открытые. Папки можно перетащить на окно или иконку в Dock |
+| 📁 **Папки и файлы** | Избранные папки и открытые. Можно добавить папку целиком или отдельные файлы (они собираются в коллекцию «Файлы»). Перетаскивание на окно или на иконку в Dock |
 | 🖼 **Фото и видео** | JPG, JPEG, MOV, MP4. Превью через QuickLook, размер настраивается ползунком |
 | ✏️ **Три поля** | Заголовок, описание, ключевые слова с живыми счётчиками символов |
 | 🏷 **Блоки ключевых слов** | Добавление по <kbd>Enter</kbd> или запятой, перетаскивание, удаление крестиком, первые 10 слов подсвечены коралловым |
-| ©️ **Copyright** | Один раз вписал — пишется во все сохраняемые файлы |
+| 🔎 **Найти и заменить** | Массовая замена текста в заголовках, описаниях и ключевых словах: с учётом регистра и только целые слова |
+| ➕ **Добавить в конец** | Дописать текст в конец заголовков и описаний и добавить ключевые слова всем выбранным файлам, в том числе на нужную позицию |
+| ©️ **Copyright** | Один раз вписал: пишется во все сохраняемые файлы |
 | 📋 **Буфер метаданных** | Копировать метаданные одной карточки и вставить в другие |
 | 📑 **CSV** | Импорт и экспорт метаданных, формат `Filename;Title;Description;Keywords` |
-| 🧹 **Очистка** | Удаление заголовка, описания, ключевых слов и copyright у выбранных файлов |
-| ↩️ **Отмена / повтор** | Для всех правок до сохранения |
+| 🧹 **Очистка** | Очистка заголовка, описания, ключевых слов и copyright у выбранных файлов |
+| ↩️ **Отмена / повтор** | Для всех правок до сохранения. В файлы изменения пишутся только по кнопке «Сохранить» |
 | 🎨 **Темы и языки** | 6 цветовых тем, интерфейс на русском и английском |
+| ⚙️ **Настройки** | Три вкладки: «Оформление», «Copyright», «Лимиты» |
 
 ### Лимиты и счётчики
+
+Лимиты меняются в **Настройки → Лимиты**, ниже значения по умолчанию.
 
 | Поле | Лимит | Цвет счётчика |
 |---|---|---|
 | Заголовок | 100 символов | 🟢 до 100 · 🔴 больше |
 | Описание | 200 символов | 🟢 до 200 · 🔴 больше |
-| Ключевые слова | 49 штук | серый · 🟠 на 49 · 🔴 больше. Сверх лимита добавить нельзя |
+| Ключевые слова | 49 штук | серый до 49 · 🔴 50 и больше. Сверх лимита добавлять можно |
 
 ---
 
 ## 🛠 Сборка
 
 **Требования:** macOS 14 или новее, Xcode (или Command Line Tools) со Swift 5.9+.
+
+### Установка одной командой
+
+Команда скачает скрипт `install.sh` в текущую папку, он скачает репозиторий в `./metaflow`, соберёт приложение и запустит его:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/install.sh && bash install.sh
+```
+
+### Вручную
 
 ```bash
 git clone https://github.com/cryptonoise/metaflow.git
@@ -65,7 +79,7 @@ cd metaflow
 
 Что делает `build.sh`:
 
-1. 📥 скачивает ExifTool и кладёт его внутрь приложения (если ещё не скачан);
+1. 📥 проверяет на [exiftool.org](https://exiftool.org) последнюю версию ExifTool и при необходимости скачивает её внутрь приложения (если сайт недоступен, берёт официальный репозиторий ExifTool на GitHub);
 2. 🔨 собирает проект через Swift Package Manager (`swift build -c release`);
 3. 📦 упаковывает `build/MetaFlow.app`;
 4. 🖼 делает иконку приложения из `icon.png` (нужен квадратный PNG);
@@ -75,7 +89,7 @@ cd metaflow
 >
 > Альтернатива: открыть `Package.swift` в Xcode и нажать **Run**. ExifTool подхватится из `Resources/exiftool`.
 
-Готовое приложение лежит в `build/MetaFlow.app`, его можно перетащить в «Программы».
+Готовое приложение лежит в `build/MetaFlow.app`, его можно перетащить в «Программы». Версии MetaFlow и ExifTool показываются в окне «О программе MetaFlow».
 
 ---
 
@@ -116,10 +130,11 @@ cd metaflow
 
 ### 🧽 Очистка
 
-Кнопка-ластик на панели быстрых инструментов удаляет у выбранных файлов только заголовок, описание, ключевые слова и copyright во всех перечисленных выше полях. Остальные метаданные (EXIF съёмки, GPS, дата и т. д.) остаются как были. Перед очисткой показывается подтверждение.
+Кнопка-ластик на панели быстрых инструментов очищает у выбранных файлов только заголовок, описание, ключевые слова и copyright во всех перечисленных выше полях. Остальные метаданные (EXIF съёмки, GPS, дата и т. д.) остаются как были. Перед очисткой показывается подтверждение. Как и остальные правки, очистка применяется к файлам по кнопке «Сохранить».
 
 ### 💾 Как сохраняются файлы
 
+- изменения пишутся в файлы только по кнопке «Сохранить» (и по кнопке перезаписи на карточке);
 - файл перезаписывается на месте (`-overwrite_original`), дата изменения файла сохраняется;
 - кириллица и другие символы Unicode записываются в UTF-8 (в IPTC выставляется `CodedCharacterSet=UTF8`);
 - если ExifTool не смог прочитать папку, файлы не показываются, чтобы пустые поля не затёрли существующие метаданные.
@@ -128,22 +143,31 @@ cd metaflow
 
 ## 📑 CSV
 
-Формат совпадает с примером: разделитель `;`, строки CRLF, UTF-8, ключевые слова через запятую.
+Формат файла: разделитель `;`, строки CRLF, UTF-8, ключевые слова в одной ячейке через запятую.
+
+| Filename | Title | Description | Keywords |
+|---|---|---|---|
+| photo_001.jpg | Mountain lake at sunrise | Calm mountain lake reflects the pink sky at sunrise | lake, mountain, sunrise, reflection, nature |
+| photo_002.jpg | Old lighthouse on a rocky coast | White lighthouse stands on a rocky coast under a cloudy sky | lighthouse, coast, rocks, sea, clouds |
+| video_001.mp4 | Waves rolling onto a sandy beach | Slow motion of gentle waves rolling onto an empty sandy beach | waves, beach, sand, slow motion, sea |
+
+Так выглядит файл:
 
 ```csv
 Filename;Title;Description;Keywords
-photo_001.jpg;Woman holding yoga pose on mat;Woman folds forward in seated yoga stretch on gray mat;yoga, woman, stretching, flexibility
-photo_002.jpg;Instructor assists student in aerial yoga;Barefoot instructor supports inverted student in hammock;aerial yoga, instructor, student
+photo_001.jpg;Mountain lake at sunrise;Calm mountain lake reflects the pink sky at sunrise;lake, mountain, sunrise, reflection, nature
+photo_002.jpg;Old lighthouse on a rocky coast;White lighthouse stands on a rocky coast under a cloudy sky;lighthouse, coast, rocks, sea, clouds
+video_001.mp4;Waves rolling onto a sandy beach;Slow motion of gentle waves rolling onto an empty sandy beach;waves, beach, sand, slow motion, sea
 ```
 
-**Импорт** (`CSV↓`)
-- файл разбирается, разделитель определяется сам (`;` `,` или табуляция), кодировка UTF-8 или Windows-1251;
+**Импорт CSV**
+- разделитель определяется сам (`;` `,` или табуляция), кодировка UTF-8 или Windows-1251;
 - строки сопоставляются с файлами **текущей папки по имени файла** (регистр не важен; можно и без расширения, если имя однозначно);
 - распознаются столбцы `Filename`, `Title`, `Description`, `Keywords` (а также русские названия: «Имя файла», «Заголовок», «Описание», «Ключевые слова»);
 - пустые ячейки пропускаются, существующие значения не стираются;
 - данные **только подставляются в карточки**, в файлы они не пишутся. Их можно поправить и затем сохранить (<kbd>⌘S</kbd>); импорт можно отменить (<kbd>⌘Z</kbd>).
 
-**Экспорт** (`CSV↑`) · выгружаются выбранные файлы, а если ничего не выбрано, то все файлы текущей папки.
+**Экспорт CSV** · выгружаются выбранные файлы, а если ничего не выбрано, то все файлы текущей папки.
 
 ---
 
@@ -151,6 +175,7 @@ photo_002.jpg;Instructor assists student in aerial yoga;Barefoot instructor supp
 
 ```
 metaflow/
+├── install.sh                  установка одной командой (curl)
 ├── build.sh                    сборка, упаковка, иконка, запуск
 ├── Package.swift
 ├── icon.png                    иконка приложения
@@ -164,9 +189,10 @@ metaflow/
     ├── CSV.swift               разбор и формирование CSV
     ├── Thumbnails.swift        загрузка превью и кэш
     ├── ContentView.swift       окно, сайдбар, панели
+    ├── Dialogs.swift           «Найти и заменить», «Добавить в конец»
     ├── MediaRowView.swift      карточка файла, блоки ключевых слов
     ├── Settings.swift          настройки, темы, локализация RU/EN
-    ├── SettingsView.swift      окно настроек
+    ├── SettingsView.swift      настройки (вкладки)
     ├── FlowLayout.swift        раскладка блоков, иконка дискеты
     └── Models.swift            модели данных и лимиты
 ```

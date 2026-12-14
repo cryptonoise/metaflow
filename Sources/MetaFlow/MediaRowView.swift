@@ -11,12 +11,11 @@ struct MediaRowView: View {
     @Environment(\.theme) var theme
 
     private var isSelected: Bool { state.selectedIDs.contains(item.id) }
-    private var titleColor: Color { item.values.title.count > Limits.title ? Theme.bad : Theme.good }
-    private var descColor: Color { item.values.description.count > Limits.description ? Theme.bad : Theme.good }
+    private var titleColor: Color { item.values.title.count > settings.limitTitle ? Theme.bad : Theme.good }
+    private var descColor: Color { item.values.description.count > settings.limitDescription ? Theme.bad : Theme.good }
     private var kwCount: Int { item.values.keywords.count }
-    private var kwColor: Color {
-        kwCount > Limits.keywords ? Theme.bad : (kwCount == Limits.keywords ? Theme.warn : theme.secondary)
-    }
+    /// Ключевые слова: серый счётчик, красный — когда слов больше лимита (по умолчанию 50 и более)
+    private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : theme.secondary }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -24,8 +23,9 @@ struct MediaRowView: View {
             HStack(spacing: 8) {
                 Button { state.toggleSelection(item) } label: {
                     Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 16))
+                        .font(.system(size: Metrics.checkboxFont))
                         .foregroundColor(isSelected ? theme.accent : theme.secondary)
+                        .frame(width: Metrics.checkboxWidth)
                 }
                 .buttonStyle(.plain)
                 .help(settings.t("tipSelectFile"))
@@ -46,17 +46,18 @@ struct MediaRowView: View {
                 .disabled(state.isSaving)
                 .help(settings.t("rewrite"))
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, Metrics.cardPadding)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(theme.accent.opacity(theme.isDark ? 0.20 : 0.16))
 
-            HStack(alignment: .top, spacing: 16) {
+            // Превью по центру по высоте карточки
+            HStack(alignment: .center, spacing: 16) {
                 ThumbnailView(item: item)
 
                 VStack(alignment: .leading, spacing: 10) {
                     FieldHeader(title: settings.t("title"), count: item.values.title.count,
-                                limit: Limits.title, color: titleColor,
+                                limit: settings.limitTitle, color: titleColor,
                                 hasValue: !item.values.title.isEmpty) {
                         state.clearField(.title, of: item)
                     }
@@ -65,7 +66,7 @@ struct MediaRowView: View {
                     }
 
                     FieldHeader(title: settings.t("description"), count: item.values.description.count,
-                                limit: Limits.description, color: descColor,
+                                limit: settings.limitDescription, color: descColor,
                                 hasValue: !item.values.description.isEmpty) {
                         state.clearField(.description, of: item)
                     }
@@ -74,7 +75,7 @@ struct MediaRowView: View {
                     }
 
                     FieldHeader(title: settings.t("keywords"), count: kwCount,
-                                limit: Limits.keywords, color: kwColor,
+                                limit: settings.limitKeywords, color: kwColor,
                                 hasValue: kwCount > 0) {
                         state.clearField(.keywords, of: item)
                     }
@@ -85,7 +86,7 @@ struct MediaRowView: View {
                     }
                 }
             }
-            .padding(14)
+            .padding(Metrics.cardPadding)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card)
@@ -110,6 +111,12 @@ struct MediaRowView: View {
                 Label(settings.t("pasteMeta"), systemImage: "doc.on.clipboard")
             }
             .disabled(state.metaClipboard == nil)
+            if state.selected?.isLooseFiles == true {
+                Divider()
+                Button { state.removeFromList(item) } label: {
+                    Label(settings.t("removeFromList"), systemImage: "minus.circle")
+                }
+            }
         }
     }
 }

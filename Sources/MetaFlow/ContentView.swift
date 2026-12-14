@@ -2,22 +2,31 @@ import SwiftUI
 import UniformTypeIdentifiers
 import AppKit
 
+/// Размеры, по которым выравниваются галочки (панель быстрых инструментов и карточки)
+enum Metrics {
+    static let listPadding: CGFloat = 12
+    static let cardPadding: CGFloat = 14
+    static let checkboxFont: CGFloat = 16
+    static let checkboxWidth: CGFloat = 18
+}
+
 struct ContentView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @AppStorage("sidebarWidth") private var sidebarWidth: Double = 250
     @State private var dropTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
             Divider().overlay(theme.border.opacity(0.5))
-            HSplitView {
+            HStack(spacing: 0) {
                 SidebarView()
-                    .frame(minWidth: 180, idealWidth: 250, maxWidth: 480)
+                    .frame(width: sidebarWidth)
+                SidebarDivider(width: $sidebarWidth)
                 MainArea()
                     .frame(minWidth: 480)
-                    .layoutPriority(1)
             }
             Divider().overlay(theme.border.opacity(0.5))
             StatusBar()
@@ -37,6 +46,56 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             state.handleDrop(providers)
         }
+        .sheet(isPresented: $state.showFindReplace) {
+            FindReplaceView()
+                .environmentObject(state)
+                .environmentObject(settings)
+                .environment(\.theme, theme)
+        }
+        .sheet(isPresented: $state.showAppend) {
+            AppendView()
+                .environmentObject(state)
+                .environmentObject(settings)
+                .environment(\.theme, theme)
+        }
+    }
+}
+
+// MARK: - Перетаскиваемый разделитель сайдбара
+
+struct SidebarDivider: View {
+    @Binding var width: Double
+    @Environment(\.theme) var theme
+    @State private var startWidth: Double?
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(theme.border.opacity(0.7)).frame(width: 1)
+            // «Ручка» со стрелками влево-вправо: подсказывает, что ширину можно менять
+            Image(systemName: "arrow.left.and.right")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundColor(theme.secondary)
+                .frame(width: 16, height: 38)
+                .background(theme.sidebar)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
+        }
+        .frame(width: 12)
+        .frame(maxHeight: .infinity)
+        .background(theme.sidebar.opacity(0.01))
+        .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+        }
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { v in
+                    if startWidth == nil { startWidth = width }
+                    width = min(480, max(180, (startWidth ?? width) + Double(v.translation.width)))
+                }
+                .onEnded { _ in startWidth = nil }
+        )
+        .help(AppSettings.shared.t("tipResizeSidebar"))
     }
 }
 
@@ -48,11 +107,29 @@ struct BarButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
             .background(configuration.isPressed ? theme.accent.opacity(0.35) : theme.field)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
             .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+struct BarIconButton: View {
+    let icon: String
+    let tip: String
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 20))
+                .frame(width: 26, height: 24)
+        }
+        .buttonStyle(BarButtonStyle())
+        .disabled(disabled)
+        .help(tip)
     }
 }
 
@@ -62,35 +139,32 @@ struct TopBar: View {
     @Environment(\.theme) var theme
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button { state.chooseFoldersToOpen() } label: {
-                Label(settings.t("openFolder"), systemImage: "folder.badge.plus")
+        HStack(spacing: 10) {
+            BarIconButton(icon: "folder.badge.plus", tip: settings.t("tipOpenFolder")) {
+                state.chooseToOpen()
             }
-            .buttonStyle(BarButtonStyle())
-            .help(settings.t("tipOpenFolder"))
+            BarIconButton(icon: "text.magnifyingglass", tip: settings.t("tipFindReplace"),
+                          disabled: state.currentItems.isEmpty) {
+                state.showFindReplace = true
+            }
+            BarIconButton(icon: "text.append", tip: settings.t("tipAppend"),
+                          disabled: state.selectedIDs.count < 2) {
+                state.showAppend = true
+            }
 
             Spacer()
 
-            Button { state.undo() } label: {
-                Image(systemName: "arrow.uturn.backward")
-            }
-            .buttonStyle(BarButtonStyle())
-            .disabled(!state.canUndo)
-            .help(settings.t("tipUndo"))
-
-            Button { state.redo() } label: {
-                Image(systemName: "arrow.uturn.forward")
-            }
-            .buttonStyle(BarButtonStyle())
-            .disabled(!state.canRedo)
-            .help(settings.t("tipRedo"))
+            BarIconButton(icon: "arrow.uturn.backward", tip: settings.t("tipUndo"),
+                          disabled: !state.canUndo) { state.undo() }
+            BarIconButton(icon: "arrow.uturn.forward", tip: settings.t("tipRedo"),
+                          disabled: !state.canRedo) { state.redo() }
 
             Button { Task { await state.saveAll() } } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 8) {
                     FloppyShape()
-                        .stroke(style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-                        .frame(width: 17, height: 17)
-                    Text(settings.t("save"))
+                        .stroke(style: StrokeStyle(lineWidth: 1.7, lineJoin: .round))
+                        .frame(width: 22, height: 22)
+                    Text(settings.t("save")).font(.system(size: 14, weight: .medium))
                     if state.dirtyCount > 0 {
                         Text("\(state.dirtyCount)")
                             .font(.system(size: 11, weight: .bold))
@@ -101,6 +175,7 @@ struct TopBar: View {
                             .clipShape(Capsule())
                     }
                 }
+                .frame(height: 24)
                 .foregroundColor(state.dirtyCount > 0 ? theme.accent : theme.text)
             }
             .buttonStyle(BarButtonStyle())
@@ -157,8 +232,14 @@ struct SidebarView: View {
                     FolderRow(ref: FolderRef(path: path), isFavorite: true)
                 }
 
-                header(settings.t("opened"), tip: settings.t("tipAddFolder")) { state.chooseFoldersToOpen() }
-                    .padding(.top, 10)
+                // Разделитель между «Избранным» и «Папками»
+                Rectangle()
+                    .fill(theme.border.opacity(0.8))
+                    .frame(height: 1)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 4)
+
+                header(settings.t("opened"), tip: settings.t("tipAddFolder")) { state.chooseToOpen() }
                 ForEach(state.openFolders) { ref in
                     FolderRow(ref: ref, isFavorite: false)
                 }
@@ -196,6 +277,10 @@ struct FolderRow: View {
     private var count: Int? { state.itemsByFolder[ref.path]?.count }
     private var hasChanges: Bool { state.itemsByFolder[ref.path]?.contains { $0.isModified } ?? false }
     private var isSelected: Bool { state.selected == ref }
+    private var icon: String {
+        if ref.isLooseFiles { return "photo.on.rectangle" }
+        return isFavorite ? "star.fill" : "folder.fill"
+    }
 
     /// Разрешаем перенос строки после «_», «-», «.», чтобы длинные имена переносились аккуратно
     private func wrappable(_ s: String) -> String {
@@ -206,7 +291,7 @@ struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: isFavorite ? "star.fill" : "folder.fill")
+            Image(systemName: icon)
                 .foregroundColor(theme.accent)
                 .frame(width: 18)
             Text(wrappable(ref.name))
@@ -241,31 +326,35 @@ struct FolderRow: View {
         )
         .contentShape(Rectangle())
         .onTapGesture { state.select(ref) }
-        .help(ref.path)
+        .help(ref.isLooseFiles ? ref.name : ref.path)
         .contextMenu {
             if isFavorite {
                 Button { state.removeFavorite(ref) } label: {
                     Label(settings.t("removeFromFavorites"), systemImage: "star.slash")
                 }
             } else {
-                Button { state.addFavorite(ref.url) } label: {
-                    Label(settings.t("addToFavorites"), systemImage: "star")
+                if !ref.isLooseFiles {
+                    Button { state.addFavorite(ref.url) } label: {
+                        Label(settings.t("addToFavorites"), systemImage: "star")
+                    }
                 }
                 Button { state.closeFolder(ref) } label: {
                     Label(settings.t("closeFolder"), systemImage: "xmark.circle")
                 }
             }
-            Divider()
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([ref.url])
-            } label: {
-                Label(settings.t("showInFinder"), systemImage: "folder")
+            if !ref.isLooseFiles {
+                Divider()
+                Button {
+                    NSWorkspace.shared.activateFileViewerSelecting([ref.url])
+                } label: {
+                    Label(settings.t("showInFinder"), systemImage: "folder")
+                }
             }
         }
     }
 }
 
-// MARK: - Основная область
+// MARK: - Рабочая область
 
 struct MainArea: View {
     @EnvironmentObject var state: AppState
@@ -302,7 +391,7 @@ struct MainArea: View {
                                     MediaRowView(item: item)
                                 }
                             }
-                            .padding(12)
+                            .padding(Metrics.listPadding)
                         }
                     }
                 }
@@ -357,10 +446,12 @@ struct QuickToolbar: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            // Галочка стоит строго над галочками карточек
             Button { state.toggleSelectAll() } label: {
                 Image(systemName: selectAllIcon)
-                    .font(.system(size: 17))
+                    .font(.system(size: Metrics.checkboxFont))
                     .foregroundColor(state.selectedIDs.isEmpty ? theme.secondary : theme.accent)
+                    .frame(width: Metrics.checkboxWidth)
             }
             .buttonStyle(.plain)
             .help(settings.t("tipSelectAll"))
@@ -397,7 +488,8 @@ struct QuickToolbar: View {
             .disabled(state.selectedIDs.isEmpty || state.isSaving)
             .help(settings.t("clearSelected"))
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, Metrics.listPadding + Metrics.cardPadding)
+        .padding(.trailing, 14)
         .padding(.vertical, 7)
         .background(theme.sidebar.opacity(0.6))
     }

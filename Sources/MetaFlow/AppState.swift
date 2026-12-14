@@ -30,6 +30,8 @@ final class AppState: ObservableObject {
     @Published var selectedIDs: Set<UUID> = []
     /// Внутренний буфер обмена метаданных (заголовок, описание, ключевые слова)
     @Published var metaClipboard: MetaValues?
+    @Published var showFindReplace = false
+    @Published var showAppend = false
 
     /// Перетаскиваемое сейчас ключевое слово (для изменения порядка)
     var draggingKeyword: (item: MediaItem, keyword: String)?
@@ -44,18 +46,74 @@ final class AppState: ObservableObject {
 
     // MARK: - Папки
 
-    func openFolder(_ url: URL) {
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { return }
-        if !isDir.boolValue {
-            openFolder(url.deletingLastPathComponent())
-            return
+    /// Открывает папки и/или отдельные файлы (JPG, JPEG, MOV, MP4).
+    /// Папка появляется в списке «Папки», отдельные файлы собираются в коллекцию «Файлы».
+    func openURLs(_ urls: [URL]) {
+        var files: [URL] = []
+        for url in urls {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { continue }
+            if isDir.boolValue {
+                openFolder(url)
+            } else if Limits.supportedExtensions.contains(url.pathExtension.lowercased()) {
+                files.append(url)
+            }
         }
+        if !files.isEmpty { addFiles(files) }
+    }
+
+    func openFolder(_ url: URL) {
         let ref = FolderRef(url: url)
         if !openFolders.contains(ref) && !settings.favorites.contains(ref.path) {
             openFolders.append(ref)
         }
         select(ref)
+    }
+
+    /// Добавляет отдельные файлы в коллекцию «Файлы»
+    func addFiles(_ urls: [URL]) {
+        let ref = FolderRef.looseFiles
+        var seen = Set((itemsByFolder[ref.path] ?? []).map { $0.url.standardizedFileURL.path })
+        let fresh = urls.map { $0.standardizedFileURL }.filter { seen.insert($0.path).inserted }
+
+        if !openFolders.contains(ref) { openFolders.append(ref) }
+        if itemsByFolder[ref.path] == nil { itemsByFolder[ref.path] = [] }
+        select(ref)
+        guard !fresh.isEmpty else { return }
+
+        loading.insert(ref.path)
+        Task {
+            do {
+                let meta = try await ExifToolService.read(urls: fresh)
+                var current = itemsByFolder[ref.path] ?? []
+                let known = Set(current.map { $0.url.standardizedFileURL.path })
+                for url in fresh where !known.contains(url.path) {
+                    let item = MediaItem(url: url)
+                    if let v = meta[ExifToolService.normalize(url.path)] {
+                        item.values = v
+                        item.saved = v
+                    }
+                    current.append(item)
+                }
+                itemsByFolder[ref.path] = current
+            } catch {
+                flash(error.localizedDescription)
+            }
+            loading.remove(ref.path)
+            recount()
+        }
+    }
+
+    /// Убирает файл из коллекции «Файлы» (сам файл на диске не трогается)
+    func removeFromList(_ item: MediaItem) {
+        let key = FolderRef.looseFilesPath
+        guard var list = itemsByFolder[key] else { return }
+        list.removeAll { $0 === item }
+        itemsByFolder[key] = list
+        selectedIDs.remove(item.id)
+        undoStack.removeAll { $0.item === item }
+        redoStack.removeAll { $0.item === item }
+        recount()
     }
 
     func select(_ ref: FolderRef) {
@@ -72,6 +130,7 @@ final class AppState: ObservableObject {
     }
 
     private func load(_ ref: FolderRef) {
+        guard !ref.isLooseFiles else { return }
         loading.insert(ref.path)
         loadErrors[ref.path] = nil
         Task {
@@ -146,8 +205,16 @@ final class AppState: ObservableObject {
         if selected == ref { selected = nil }
     }
 
-    func chooseFoldersToOpen() {
-        pickFolders().forEach { openFolder($0) }
+    /// «Открыть…»: можно выбрать и папки, и отдельные файлы
+    func chooseToOpen() {
+        let p = NSOpenPanel()
+        p.canChooseDirectories = true
+        p.canChooseFiles = true
+        p.allowsMultipleSelection = true
+        p.allowedContentTypes = [.jpeg, .quickTimeMovie, .mpeg4Movie]
+        p.prompt = settings.t("choose")
+        p.message = settings.t("chooseFilesOrFolders")
+        if p.runModal() == .OK { openURLs(p.urls) }
     }
 
     func chooseFavoriteFolders() {
@@ -168,19 +235,35 @@ final class AppState: ObservableObject {
 
     // MARK: - Drag & drop папок на окно
 
+    private final class URLBox {
+        var urls: [URL] = []
+        let lock = NSLock()
+    }
+
     func handleDrop(_ providers: [NSItemProvider]) -> Bool {
-        var handled = false
-        for p in providers where p.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-            handled = true
+        let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !fileProviders.isEmpty else { return false }
+        let box = URLBox()
+        let group = DispatchGroup()
+        for p in fileProviders {
+            group.enter()
             p.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { data, _ in
                 var url: URL?
                 if let d = data as? Data { url = URL(dataRepresentation: d, relativeTo: nil) }
                 else if let u = data as? URL { url = u }
-                guard let u = url else { return }
-                Task { @MainActor in AppState.shared.openFolder(u) }
+                if let u = url {
+                    box.lock.lock()
+                    box.urls.append(u)
+                    box.lock.unlock()
+                }
+                group.leave()
             }
         }
-        return handled
+        group.notify(queue: .main) {
+            let urls = box.urls
+            Task { @MainActor in AppState.shared.openURLs(urls) }
+        }
+        return true
     }
 
     // MARK: - Редактирование
@@ -203,20 +286,17 @@ final class AppState: ObservableObject {
         let parts = raw.split(whereSeparator: { ",;\n\r".contains($0) }).map(String.init)
         var list = item.values.keywords
         var existing = Set(list.map { $0.lowercased() })
-        var hitLimit = false
         var duplicates = 0
         var added = 0
         for p in parts {
             let k = p.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !k.isEmpty else { continue }
             if existing.contains(k.lowercased()) { duplicates += 1; continue }
-            if list.count >= Limits.keywords { hitLimit = true; break }
             list.append(k)
             existing.insert(k.lowercased())
             added += 1
         }
-        if hitLimit { flash(settings.t("keywordLimit", Limits.keywords)) }
-        else if added == 0 && duplicates > 0 { flash(settings.t("keywordExists")) }
+        if added == 0 && duplicates > 0 { flash(settings.t("keywordExists")) }
         setKeywords(list, for: item)
     }
 
@@ -316,7 +396,9 @@ final class AppState: ObservableObject {
 
         for chunk in items.chunked(into: 8) {
             if items.count > 1 { status = settings.t("saving", processed, items.count) }
-            let jobs = chunk.map { WriteJob(id: $0.id, url: $0.url, kind: $0.kind, values: $0.values) }
+            let jobs = chunk.map {
+                WriteJob(id: $0.id, url: $0.url, kind: $0.kind, values: $0.values, clearFirst: $0.pendingClear)
+            }
             let errors = await ExifToolService.write(jobs: jobs, copyright: copyright)
             for (item, job) in zip(chunk, jobs) {
                 if let e = errors[job.id] {
@@ -324,6 +406,7 @@ final class AppState: ObservableObject {
                     failed += 1
                 } else {
                     item.saved = job.values
+                    item.pendingClear = false
                     item.saveError = nil
                     ok += 1
                 }
