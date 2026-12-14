@@ -264,4 +264,102 @@ extension AppState {
             flash(error.localizedDescription)
         }
     }
+
+    // MARK: - Редактор файла (на всё окно)
+
+    var editorItem: MediaItem? {
+        editorActive && editorItems.indices.contains(editorIndex) ? editorItems[editorIndex] : nil
+    }
+
+    func openEditor(_ item: MediaItem) {
+        let list = currentItems
+        guard let idx = list.firstIndex(where: { $0 === item }) else { return }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        editorItems = list
+        editorIndex = idx
+        editorSnapshots = [:]
+        editorTouched = []
+        editorActive = true
+        registerEditorVisit(item)
+    }
+
+    private func registerEditorVisit(_ item: MediaItem) {
+        if editorSnapshots[item.id] == nil {
+            editorSnapshots[item.id] = item.values
+            editorTouched.append(item)
+        }
+    }
+
+    /// Следующий / предыдущий файл по кругу
+    func editorStep(_ delta: Int) {
+        let n = editorItems.count
+        guard n > 0 else { return }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        editorIndex = ((editorIndex + delta) % n + n) % n
+        registerEditorVisit(editorItems[editorIndex])
+    }
+
+    private func closeEditor() {
+        editorActive = false
+        editorItems = []
+        editorSnapshots = [:]
+        editorTouched = []
+    }
+
+    /// «Отмена»: возвращает значения всех файлов, которые открывались в редакторе, и закрывает его
+    func editorCancel() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        for item in editorTouched {
+            if let snap = editorSnapshots[item.id] {
+                item.values = snap
+                item.saveError = nil
+            }
+        }
+        purgeUndo(for: editorTouched)
+        closeEditor()
+        recount()
+    }
+
+    /// «Сохранить»: записывает в файлы все изменённые файлы, которые открывались в редакторе
+    func editorSave() {
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        let dirty = editorTouched.filter { $0.isModified }
+        closeEditor()
+        guard !dirty.isEmpty, !isSaving else { return }
+        Task {
+            let r = await writeItems(dirty)
+            flash(r.failed == 0 ? settings.t("saved", r.ok) : settings.t("saveFailed", r.failed))
+        }
+    }
+
+    // MARK: - Импорт / экспорт настроек программы (JSON)
+
+    func exportSettings() {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [.json]
+        p.nameFieldStringValue = "MetaFlow-settings.json"
+        p.canCreateDirectories = true
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do {
+            try settings.exportJSON().write(to: url, options: .atomic)
+            flash(settings.t("settingsExported"))
+        } catch {
+            flash(error.localizedDescription)
+        }
+    }
+
+    func importSettings() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.json]
+        p.canChooseDirectories = false
+        p.allowsMultipleSelection = false
+        p.prompt = settings.t("choose")
+        guard p.runModal() == .OK, let url = p.url else { return }
+        do {
+            try settings.importJSON(Data(contentsOf: url))
+            flash(settings.t("settingsImported"))
+        } catch {
+            flash(settings.t("settingsImportError"))
+        }
+    }
 }

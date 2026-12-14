@@ -156,6 +156,57 @@ final class AppSettings: ObservableObject {
     }
 }
 
+// MARK: - Импорт / экспорт настроек (JSON)
+
+struct SettingsSnapshot: Codable {
+    var version: Int?
+    var language: String?
+    var theme: String?
+    var copyrightEnabled: Bool?
+    var copyrightText: String?
+    var limitTitle: Int?
+    var limitDescription: Int?
+    var limitKeywords: Int?
+    var thumbSize: Double?
+    var sidebarWidth: Double?
+    var favorites: [String]?
+}
+
+extension AppSettings {
+    func exportJSON() throws -> Data {
+        let snap = SettingsSnapshot(
+            version: 1,
+            language: language.rawValue,
+            theme: themeID,
+            copyrightEnabled: copyrightEnabled,
+            copyrightText: copyrightText,
+            limitTitle: limitTitle,
+            limitDescription: limitDescription,
+            limitKeywords: limitKeywords,
+            thumbSize: thumbSize,
+            sidebarWidth: UserDefaults.standard.object(forKey: "sidebarWidth") as? Double ?? 250,
+            favorites: favorites)
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try enc.encode(snap)
+    }
+
+    /// Применяет настройки из JSON. Значения, которых в файле нет, остаются прежними.
+    func importJSON(_ data: Data) throws {
+        let s = try JSONDecoder().decode(SettingsSnapshot.self, from: data)
+        if let v = s.language, let l = AppLanguage(rawValue: v) { language = l }
+        if let v = s.theme, Theme.all.contains(where: { $0.id == v }) { themeID = v }
+        if let v = s.copyrightEnabled { copyrightEnabled = v }
+        if let v = s.copyrightText { copyrightText = v }
+        if let v = s.limitTitle { limitTitle = max(1, v) }
+        if let v = s.limitDescription { limitDescription = max(1, v) }
+        if let v = s.limitKeywords { limitKeywords = max(1, v) }
+        if let v = s.thumbSize { thumbSize = min(320, max(100, v)) }
+        if let v = s.sidebarWidth { UserDefaults.standard.set(min(480, max(180, v)), forKey: "sidebarWidth") }
+        if let v = s.favorites { favorites = v }
+    }
+}
+
 // MARK: - Локализация (RU / EN)
 
 enum Loc {
@@ -264,6 +315,17 @@ enum Loc {
         "resetLimits": ("Сбросить по умолчанию", "Reset to defaults"),
         "aboutApp": ("О программе MetaFlow", "About MetaFlow"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара", "Drag to resize the sidebar"),
+        "importSettings": ("Импорт настроек…", "Import Settings…"),
+        "exportSettings": ("Экспорт настроек…", "Export Settings…"),
+        "settingsImported": ("Настройки импортированы", "Settings imported"),
+        "settingsExported": ("Настройки экспортированы", "Settings exported"),
+        "settingsImportError": ("Не удалось прочитать файл настроек", "Could not read the settings file"),
+        "openEditor": ("Открыть в редакторе", "Open in Editor"),
+        "tipOpenEditor": ("Двойной клик: открыть редактор файла", "Double-click to open the file editor"),
+        "tipPrev": ("Предыдущий файл (⌘←)", "Previous file (⌘←)"),
+        "tipNext": ("Следующий файл (⌘→)", "Next file (⌘→)"),
+        "tipEditorSave": ("Сохранить изменения в файлы и закрыть редактор (⌘Return)", "Save changes to the files and close the editor (⌘Return)"),
+        "tipEditorCancel": ("Отменить изменения, сделанные в редакторе, и закрыть его (Esc)", "Discard the changes made in the editor and close it (Esc)"),
         "tipSelectAll": ("Выделить все файлы / снять выделение", "Select all files / deselect"),
         "showInFinderMenu": ("Показать в проводнике", "Show in Finder"),
         "settingsThumb": ("Размер превью", "Thumbnail size"),

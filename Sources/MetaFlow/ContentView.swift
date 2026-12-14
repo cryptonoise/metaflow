@@ -43,6 +43,13 @@ struct ContentView: View {
                     .allowsHitTesting(false)
             }
         }
+        .overlay {
+            // Редактор файла: на всё окно, поверх сайдбара и панелей
+            if state.editorActive {
+                EditorView()
+                    .transition(.opacity)
+            }
+        }
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             state.handleDrop(providers)
         }

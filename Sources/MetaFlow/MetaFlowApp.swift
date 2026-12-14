@@ -71,6 +71,10 @@ struct AppCommands: Commands {
             Button(settings.t("addFavorite")) { state.chooseFavoriteFolders() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
         }
+        CommandGroup(replacing: .importExport) {
+            Button(settings.t("importSettings")) { state.importSettings() }
+            Button(settings.t("exportSettings")) { state.exportSettings() }
+        }
         CommandGroup(replacing: .saveItem) {
             Button(settings.t("save")) { Task { await state.saveAll() } }
                 .keyboardShortcut("s")

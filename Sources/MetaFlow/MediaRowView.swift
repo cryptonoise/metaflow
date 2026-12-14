@@ -98,6 +98,9 @@ struct MediaRowView: View {
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
         .contextMenu {
+            Button { state.openEditor(item) } label: {
+                Label(settings.t("openEditor"), systemImage: "arrow.up.left.and.arrow.down.right")
+            }
             Button {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
             } label: {
@@ -157,6 +160,7 @@ struct FieldHeader: View {
 
 struct ThumbnailView: View {
     let item: MediaItem
+    @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var image: NSImage?
@@ -189,6 +193,9 @@ struct ThumbnailView: View {
         }
         .frame(width: w, height: h)
         .clipShape(RoundedRectangle(cornerRadius: 4))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { state.openEditor(item) }   // двойной клик: редактор на всё окно
+        .help(settings.t("tipOpenEditor"))
         // Загрузка стартует, когда карточка появилась на экране, и отменяется при прокрутке мимо
         .task(id: bucket) {
             if let c = ThumbnailLoader.shared.cached(item.url, width: bucket) {

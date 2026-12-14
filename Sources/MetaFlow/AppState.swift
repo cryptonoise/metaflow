@@ -33,6 +33,14 @@ final class AppState: ObservableObject {
     @Published var showFindReplace = false
     @Published var showAppend = false
 
+    // Редактор файла на всё окно
+    @Published var editorActive = false
+    @Published var editorItems: [MediaItem] = []
+    @Published var editorIndex = 0
+    /// Значения файлов на момент первого показа в редакторе (для «Отмены»)
+    var editorSnapshots: [UUID: MetaValues] = [:]
+    var editorTouched: [MediaItem] = []
+
     /// Перетаскиваемое сейчас ключевое слово (для изменения порядка)
     var draggingKeyword: (item: MediaItem, keyword: String)?
 
@@ -342,6 +350,13 @@ final class AppState: ObservableObject {
             if undoStack.count > 500 { undoStack.removeFirst() }
         }
         recount()
+    }
+
+    /// Убирает записи отмены/повтора для файлов (после принудительного восстановления значений)
+    func purgeUndo(for items: [MediaItem]) {
+        let ids = Set(items.map { $0.id })
+        undoStack.removeAll { ids.contains($0.item.id) }
+        redoStack.removeAll { ids.contains($0.item.id) }
     }
 
     // MARK: - Отмена / повтор
