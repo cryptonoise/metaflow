@@ -14,8 +14,8 @@ struct MediaRowView: View {
     private var titleColor: Color { item.values.title.count > settings.limitTitle ? Theme.bad : Theme.good }
     private var descColor: Color { item.values.description.count > settings.limitDescription ? Theme.bad : Theme.good }
     private var kwCount: Int { item.values.keywords.count }
-    /// Ключевые слова: серый счётчик, красный — когда слов больше лимита (по умолчанию 50 и более)
-    private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : theme.secondary }
+    /// Ключевые слова: зелёный до лимита, красный выше лимита
+    private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : Theme.good }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -39,6 +39,15 @@ struct MediaRowView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.middle)
+
+                // В режиме «Все файлы» показываем, из какой папки файл
+                if state.viewAll && !item.folderName.isEmpty {
+                    Text(item.folderName)
+                        .font(.system(size: 12))
+                        .foregroundColor(theme.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
 
                 Spacer(minLength: 8)
 

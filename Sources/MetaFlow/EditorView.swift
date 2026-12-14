@@ -329,7 +329,7 @@ struct EditorFields: View {
     private var titleColor: Color { item.values.title.count > settings.limitTitle ? Theme.bad : Theme.good }
     private var descColor: Color { item.values.description.count > settings.limitDescription ? Theme.bad : Theme.good }
     private var kwCount: Int { item.values.keywords.count }
-    private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : theme.secondary }
+    private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : Theme.good }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

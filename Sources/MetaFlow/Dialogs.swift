@@ -375,3 +375,56 @@ struct StackThumb: View {
         .task { image = await ThumbnailLoader.shared.load(item.url, width: 200) }
     }
 }
+
+// MARK: - Предупреждение о превышении лимитов при сохранении
+
+struct LimitAlertView: View {
+    let entries: [LimitViolation]
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(settings.t("limitAlertText", entries.count))
+                .font(.system(size: 15))
+                .fixedSize(horizontal: false, vertical: true)
+
+            // Прокручиваемый список файлов с превышенными лимитами
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(entries) { e in
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(e.name)
+                                .font(.system(size: 14, weight: .semibold))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 8)
+                            Text(e.details)
+                                .font(.system(size: 13))
+                                .foregroundColor(Theme.bad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        Divider().overlay(theme.border.opacity(0.5))
+                    }
+                }
+            }
+            .frame(height: 260)
+            .background(theme.field)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+
+            HStack(spacing: 12) {
+                Spacer()
+                Button { state.dismissLimitAlert() } label: { Text(settings.t("cancel")) }
+                    .buttonStyle(DialogButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button { state.confirmLimitAlert() } label: { Text(settings.t("saveAnyway")) }
+                    .buttonStyle(DialogButtonStyle(primary: true))
+            }
+        }
+        .padding(22)
+        .frame(width: 620)
+    }
+}

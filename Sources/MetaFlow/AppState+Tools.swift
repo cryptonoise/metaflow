@@ -7,10 +7,10 @@ extension AppState {
 
     // MARK: - Выделение
 
-    var selectedItems: [MediaItem] { currentItems.filter { selectedIDs.contains($0.id) } }
+    var selectedItems: [MediaItem] { visibleItems.filter { selectedIDs.contains($0.id) } }
 
     var allSelected: Bool {
-        let items = currentItems
+        let items = visibleItems
         return !items.isEmpty && items.allSatisfy { selectedIDs.contains($0.id) }
     }
 
@@ -19,7 +19,7 @@ extension AppState {
     }
 
     func toggleSelectAll() {
-        if allSelected { selectedIDs.removeAll() } else { selectedIDs = Set(currentItems.map { $0.id }) }
+        if allSelected { selectedIDs.removeAll() } else { selectedIDs = Set(visibleItems.map { $0.id }) }
     }
 
     // MARK: - Очистка отдельных полей
@@ -56,6 +56,16 @@ extension AppState {
     func rewrite(_ item: MediaItem) {
         guard !isSaving else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)
+        let violations = limitViolations(in: [item])
+        if !violations.isEmpty {
+            presentLimitAlert(violations) { [weak self] in self?.rewriteForced(item) }
+            return
+        }
+        rewriteForced(item)
+    }
+
+    private func rewriteForced(_ item: MediaItem) {
+        guard !isSaving else { return }
         Task {
             let r = await writeItems([item])
             flash(r.failed == 0
@@ -120,7 +130,7 @@ extension AppState {
             return (regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: template), n)
         }
 
-        let targets = selectedIDs.isEmpty ? currentItems : selectedItems
+        let targets = selectedItems.isEmpty ? visibleItems : selectedItems
         var occurrences = 0
         var files = 0
         grouped {
@@ -155,7 +165,7 @@ extension AppState {
     }
 
     /// Сколько файлов затронет «Найти и заменить»
-    var findReplaceTargetCount: Int { selectedIDs.isEmpty ? currentItems.count : selectedIDs.count }
+    var findReplaceTargetCount: Int { selectedItems.isEmpty ? visibleItems.count : selectedItems.count }
 
     // MARK: - Добавить в конец (для нескольких выбранных файлов)
 
@@ -190,7 +200,8 @@ extension AppState {
     // MARK: - CSV: импорт
 
     func importCSV() {
-        let items = currentItems
+        // Применяется ко всем загруженным файлам из всех открытых папок, а не только к активной
+        let items = allLoadedItems
         guard !items.isEmpty else { return }
 
         let p = NSOpenPanel()
@@ -215,11 +226,12 @@ extension AppState {
         let dIdx = CSVColumns.index(of: CSVColumns.description, in: header)
         let kIdx = CSVColumns.index(of: CSVColumns.keywords, in: header)
 
-        // Поиск файла: по полному имени, затем по имени без расширения (если однозначно)
-        var byName: [String: MediaItem] = [:]
+        // Сопоставление по имени файла (если в разных папках есть файлы с одним именем, обновляются все).
+        // Если по полному имени ничего нет, пробуем имя без расширения (если оно однозначно).
+        var byName: [String: [MediaItem]] = [:]
         var byBase: [String: [MediaItem]] = [:]
         for it in items {
-            byName[it.url.lastPathComponent.lowercased()] = it
+            byName[it.url.lastPathComponent.lowercased(), default: []].append(it)
             byBase[it.url.deletingPathExtension().lastPathComponent.lowercased(), default: []].append(it)
         }
 
@@ -231,21 +243,23 @@ extension AppState {
 
         var imported = 0, missing = 0
         grouped {
-        for row in rows.dropFirst() {
-            guard let name = cell(row, fIdx)?.lowercased() else { continue }
-            var found: MediaItem? = byName[name]
-            if found == nil, let list = byBase[name], list.count == 1 { found = list[0] }
-            guard let item = found else { missing += 1; continue }
+            for row in rows.dropFirst() {
+                guard let name = cell(row, fIdx)?.lowercased() else { continue }
+                var matches = byName[name] ?? []
+                if matches.isEmpty, let list = byBase[name], list.count == 1 { matches = list }
+                guard !matches.isEmpty else { missing += 1; continue }
 
-            if let t = cell(row, tIdx) { setTitle(t, for: item) }
-            if let d = cell(row, dIdx) { setDescription(d, for: item) }
-            if let k = cell(row, kIdx) {
-                let list = k.split(whereSeparator: { ",;|\n".contains($0) }).map(String.init)
-                let cleaned = cleanKeywords(list)
-                change(item, .keywords) { $0.keywords = cleaned }
+                for item in matches {
+                    if let t = cell(row, tIdx) { setTitle(t, for: item) }
+                    if let d = cell(row, dIdx) { setDescription(d, for: item) }
+                    if let k = cell(row, kIdx) {
+                        let list = k.split(whereSeparator: { ",;|\n".contains($0) }).map(String.init)
+                        let cleaned = cleanKeywords(list)
+                        change(item, .keywords) { $0.keywords = cleaned }
+                    }
+                    imported += 1
+                }
             }
-            imported += 1
-        }
         }
         flash(settings.t("csvImported", imported, missing))
     }
@@ -253,7 +267,7 @@ extension AppState {
     // MARK: - CSV: экспорт
 
     func exportCSV() {
-        let items = selectedIDs.isEmpty ? currentItems : selectedItems
+        let items = selectedItems.isEmpty ? visibleItems : selectedItems
         guard !items.isEmpty else { return }
 
         let p = NSSavePanel()
@@ -287,7 +301,7 @@ extension AppState {
     var editorDirtyCount: Int { editorTouched.filter { $0.isModified }.count }
 
     func openEditor(_ item: MediaItem) {
-        let list = currentItems
+        let list = visibleItems
         guard let idx = list.firstIndex(where: { $0 === item }) else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)
         editorItems = list
@@ -336,9 +350,16 @@ extension AppState {
     }
 
     /// «Сохранить»: записывает в файлы все изменённые файлы, которые открывались в редакторе
-    func editorSave() {
+    func editorSave(force: Bool = false) {
         NSApp.keyWindow?.makeFirstResponder(nil)
         let dirty = editorTouched.filter { $0.isModified }
+        if !force {
+            let violations = limitViolations(in: dirty)
+            if !violations.isEmpty {
+                presentLimitAlert(violations) { [weak self] in self?.editorSave(force: true) }
+                return
+            }
+        }
         closeEditor()
         guard !dirty.isEmpty, !isSaving else { return }
         Task {

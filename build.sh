@@ -110,14 +110,11 @@ cp Resources/Info.plist "${APP}/Contents/Info.plist"
 cp -R "${ET_DIR}" "${APP}/Contents/Resources/exiftool"
 chmod +x "${APP}/Contents/Resources/exiftool/exiftool"
 
-# ---------- 4. Иконка из icon.png (квадратный PNG) ----------
+# ---------- 4. Иконка из icon.png (любая пропорция, вписывается в квадрат) ----------
 make_icon() {
-    local iconset="build/AppIcon.iconset" s
-    rm -rf "${iconset}"; mkdir -p "${iconset}"
-    for s in 16 32 128 256 512; do
-        sips -z ${s} ${s} icon.png --out "${iconset}/icon_${s}x${s}.png" >/dev/null
-        sips -z $((s*2)) $((s*2)) icon.png --out "${iconset}/icon_${s}x${s}@2x.png" >/dev/null
-    done
+    local iconset="build/AppIcon.iconset"
+    rm -rf "${iconset}"
+    swift scripts/make_icon.swift icon.png "${iconset}"
     iconutil -c icns "${iconset}" -o "${APP}/Contents/Resources/AppIcon.icns"
     rm -rf "${iconset}"
 }

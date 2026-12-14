@@ -17,6 +17,18 @@ struct UndoBatch {
 
 enum UnsavedChoice { case save, discard, cancel }
 
+/// Файл, у которого превышен лимит заголовка, описания или ключевых слов
+struct LimitViolation: Identifiable {
+    let id = UUID()
+    let name: String
+    let details: String
+}
+
+struct ScrollRequest: Equatable {
+    let id: UUID
+    let nonce = UUID()
+}
+
 @MainActor
 final class AppState: ObservableObject {
     static let shared = AppState()
@@ -38,6 +50,25 @@ final class AppState: ObservableObject {
     @Published var showFindReplace = false
     @Published var showAppend = false
 
+    /// Режим просмотра: все файлы из всех папок или только файлы активной папки
+    @Published var viewAll: Bool = (UserDefaults.standard.object(forKey: "viewAllFiles") as? Bool) ?? true {
+        didSet {
+            UserDefaults.standard.set(viewAll, forKey: "viewAllFiles")
+            selectedIDs.removeAll()
+        }
+    }
+    @Published var scrollRequest: ScrollRequest?
+
+    // Предупреждение о превышении лимитов при сохранении
+    @Published var limitAlert: [LimitViolation]?
+    private var limitAlertProceed: (() -> Void)?
+
+    // Окно с анимацией для долгих действий (появляется, если действие идёт дольше 2 секунд)
+    @Published var busyLabel: String?
+    @Published var busyDetail: String?
+    private var busyTokens: [UUID: String] = [:]
+    private var busyShown: Set<UUID> = []
+
     // Редактор файла на всё окно
     @Published var editorActive = false
     @Published var editorItems: [MediaItem] = []
@@ -57,6 +88,87 @@ final class AppState: ObservableObject {
     var currentItems: [MediaItem] {
         guard let s = selected else { return [] }
         return itemsByFolder[s.path] ?? []
+    }
+
+    /// Все загруженные файлы в порядке сайдбара: избранные папки, затем остальные
+    var allLoadedItems: [MediaItem] {
+        var seen = Set<String>()
+        let keys = (settings.favorites + openFolders.map { $0.path }).filter { seen.insert($0).inserted }
+        return keys.flatMap { itemsByFolder[$0] ?? [] }
+    }
+
+    /// Файлы, которые показаны в рабочей области
+    var visibleItems: [MediaItem] { viewAll ? allLoadedItems : currentItems }
+
+    // MARK: - Окно ожидания для долгих действий
+
+    func beginBusy(_ label: String) -> UUID {
+        let id = UUID()
+        busyTokens[id] = label
+        Task {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if busyTokens[id] != nil {
+                busyShown.insert(id)
+                refreshBusy()
+            }
+        }
+        return id
+    }
+
+    func endBusy(_ id: UUID) {
+        busyTokens[id] = nil
+        busyShown.remove(id)
+        refreshBusy()
+    }
+
+    func setBusyDetail(_ detail: String?) {
+        busyDetail = detail
+    }
+
+    private func refreshBusy() {
+        busyLabel = busyTokens.filter { busyShown.contains($0.key) }.values.first
+        if busyLabel == nil { busyDetail = nil }
+    }
+
+    // MARK: - Лимиты при сохранении
+
+    func limitViolations(in items: [MediaItem]) -> [LimitViolation] {
+        var result: [LimitViolation] = []
+        for item in items {
+            var parts: [String] = []
+            let v = item.values
+            if v.title.count > settings.limitTitle {
+                parts.append(settings.t("limTitle", v.title.count, settings.limitTitle))
+            }
+            if v.description.count > settings.limitDescription {
+                parts.append(settings.t("limDescription", v.description.count, settings.limitDescription))
+            }
+            if v.keywords.count > settings.limitKeywords {
+                parts.append(settings.t("limKeywords", v.keywords.count, settings.limitKeywords))
+            }
+            if !parts.isEmpty {
+                result.append(LimitViolation(name: item.url.lastPathComponent,
+                                             details: parts.joined(separator: " · ")))
+            }
+        }
+        return result
+    }
+
+    func presentLimitAlert(_ violations: [LimitViolation], proceed: @escaping () -> Void) {
+        limitAlert = violations
+        limitAlertProceed = proceed
+    }
+
+    func confirmLimitAlert() {
+        let proceed = limitAlertProceed
+        limitAlert = nil
+        limitAlertProceed = nil
+        proceed?()
+    }
+
+    func dismissLimitAlert() {
+        limitAlert = nil
+        limitAlertProceed = nil
     }
 
     // MARK: - Папки
@@ -108,6 +220,7 @@ final class AppState: ObservableObject {
         guard !fresh.isEmpty else { return }
 
         loading.insert(ref.path)
+        let busy = beginBusy(settings.t("loading"))
         Task {
             do {
                 let meta = try await ExifToolService.read(urls: fresh)
@@ -115,6 +228,7 @@ final class AppState: ObservableObject {
                 let known = Set(current.map { $0.url.standardizedFileURL.path })
                 for url in fresh where !known.contains(url.path) {
                     let item = MediaItem(url: url)
+                    item.folderName = ref.name
                     if let v = meta[ExifToolService.normalize(url.path)] {
                         item.values = v
                         item.saved = v
@@ -126,6 +240,7 @@ final class AppState: ObservableObject {
                 flash(error.localizedDescription)
             }
             loading.remove(ref.path)
+            endBusy(busy)
             recount()
         }
     }
@@ -141,10 +256,12 @@ final class AppState: ObservableObject {
     }
 
     func select(_ ref: FolderRef) {
-        if selected != ref { selectedIDs.removeAll() }
+        if selected != ref && !viewAll { selectedIDs.removeAll() }
         selected = ref
         if itemsByFolder[ref.path] == nil && !loading.contains(ref.path) {
             load(ref)
+        } else if viewAll, let first = itemsByFolder[ref.path]?.first {
+            scrollRequest = ScrollRequest(id: first.id)   // в режиме «Все файлы» прокручиваем к файлам этой папки
         }
     }
 
@@ -157,23 +274,30 @@ final class AppState: ObservableObject {
         guard !ref.isLooseFiles else { return }
         loading.insert(ref.path)
         loadErrors[ref.path] = nil
+        let busy = beginBusy(settings.t("loading"))
         Task {
             let urls = Self.listMedia(in: ref.url)
             let items = urls.map { MediaItem(url: $0) }
+            let name = ref.name
             do {
                 let meta = try await ExifToolService.read(urls: urls)
                 for item in items {
+                    item.folderName = name
                     if let v = meta[ExifToolService.normalize(item.url.path)] {
                         item.values = v
                         item.saved = v
                     }
                 }
                 itemsByFolder[ref.path] = items
+                if viewAll, selected == ref, let first = items.first {
+                    scrollRequest = ScrollRequest(id: first.id)
+                }
             } catch {
                 // Не показываем файлы с пустыми полями — иначе их можно случайно затереть при сохранении
                 loadErrors[ref.path] = error.localizedDescription
             }
             loading.remove(ref.path)
+            endBusy(busy)
             recount()
         }
     }
@@ -194,7 +318,8 @@ final class AppState: ObservableObject {
             case .save:
                 Task {
                     await saveAll()
-                    finishClose(ref)
+                    // если сохранение не прошло (например, превышены лимиты), папку не закрываем
+                    if (itemsByFolder[ref.path] ?? []).allSatisfy({ !$0.isModified }) { finishClose(ref) }
                 }
                 return
             case .discard: break
@@ -437,11 +562,18 @@ final class AppState: ObservableObject {
 
     // MARK: - Сохранение
 
-    func saveAll() async {
+    func saveAll(force: Bool = false) async {
         guard !isSaving else { return }
         NSApp.keyWindow?.makeFirstResponder(nil)
         let dirty = itemsByFolder.values.flatMap { $0 }.filter { $0.isModified }
         guard !dirty.isEmpty else { return }
+        if !force {
+            let violations = limitViolations(in: dirty)
+            if !violations.isEmpty {
+                presentLimitAlert(violations) { Task { await self.saveAll(force: true) } }
+                return
+            }
+        }
         let r = await writeItems(dirty)
         flash(r.failed == 0 ? settings.t("saved", r.ok) : settings.t("saveFailed", r.failed))
     }
@@ -449,11 +581,16 @@ final class AppState: ObservableObject {
     /// Записывает значения в файлы (независимо от того, менялись они или нет).
     func writeItems(_ items: [MediaItem]) async -> (ok: Int, failed: Int) {
         isSaving = true
+        let busy = beginBusy(settings.t("busyWriting"))
+        defer { endBusy(busy) }
         let copyright = settings.activeCopyright
         var ok = 0, failed = 0, processed = 0
 
         for chunk in items.chunked(into: 8) {
-            if items.count > 1 { status = settings.t("saving", processed, items.count) }
+            if items.count > 1 {
+                status = settings.t("saving", processed, items.count)
+                setBusyDetail(settings.t("saving", processed, items.count))
+            }
             let jobs = chunk.map {
                 WriteJob(id: $0.id, url: $0.url, kind: $0.kind, values: $0.values, clearFirst: $0.pendingClear)
             }

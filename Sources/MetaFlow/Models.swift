@@ -39,6 +39,8 @@ final class MediaItem: ObservableObject, Identifiable {
     @Published var saveError: String?
     /// Метаданные помечены на очистку: в файле будут удалены все поля заголовка, описания, слов и copyright при сохранении
     @Published var pendingClear = false
+    /// Имя папки, где лежит файл (для режима «Все файлы»)
+    var folderName = ""
 
     var isModified: Bool { values != saved || pendingClear }
 

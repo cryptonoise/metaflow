@@ -61,6 +61,15 @@ struct ContentView: View {
             if state.showAppend {
                 ModalLayer(title: settings.t("appendToEnd")) { AppendView() }
             }
+            if let violations = state.limitAlert {
+                ModalLayer(title: settings.t("limitAlertTitle")) { LimitAlertView(entries: violations) }
+            }
+        }
+        .overlay {
+            // Долгие действия (дольше 2 секунд): большая анимация
+            if let label = state.busyLabel {
+                BusyOverlay(label: label, detail: state.busyDetail)
+            }
         }
     }
 }
@@ -148,11 +157,11 @@ struct TopBar: View {
                 state.chooseToOpen()
             }
             BarIconButton(icon: "text.magnifyingglass", tip: settings.t("tipFindReplace"),
-                          disabled: state.currentItems.isEmpty) {
+                          disabled: state.visibleItems.isEmpty) {
                 state.showFindReplace = true
             }
             BarIconButton(icon: "text.append", tip: settings.t("tipAppend"),
-                          disabled: state.selectedIDs.count < 2) {
+                          disabled: state.selectedItems.count < 2) {
                 state.showAppend = true
             }
 
@@ -205,7 +214,7 @@ struct StatusBar: View {
                 Text(s).foregroundColor(theme.accent)
             }
             Spacer()
-            Text(settings.t("itemsCount", state.currentItems.count))
+            Text(settings.t("itemsCount", state.visibleItems.count))
                 .foregroundColor(theme.secondary)
             Text("|").foregroundColor(theme.secondary.opacity(0.6))
             if state.dirtyCount > 0 {
@@ -229,6 +238,7 @@ struct SidebarView: View {
     @Environment(\.theme) var theme
 
     var body: some View {
+        VStack(spacing: 0) {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 header(settings.t("favorites"), tip: settings.t("tipAddFavorite")) { state.chooseFavoriteFolders() }
@@ -248,6 +258,18 @@ struct SidebarView: View {
                     FolderRow(ref: ref, isFavorite: false)
                 }
             }
+            .padding(10)
+        }
+
+            // Переключатель вида: все файлы из всех папок или только файлы активной папки
+            Rectangle().fill(theme.border.opacity(0.8)).frame(height: 1)
+            Picker("", selection: $state.viewAll) {
+                Text(settings.t("viewAll")).tag(true)
+                Text(settings.t("viewNested")).tag(false)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .help(settings.t("tipViewMode"))
             .padding(10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -365,46 +387,64 @@ struct MainArea: View {
 
     var body: some View {
         Group {
-            if let sel = state.selected {
-                if state.loading.contains(sel.path) {
-                    VStack(spacing: 12) {
-                        ProgressView()
-                        Text(settings.t("loading")).foregroundColor(theme.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let err = state.loadErrors[sel.path] {
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.system(size: 34)).foregroundColor(Theme.bad)
-                        Text(err).foregroundColor(theme.secondary).multilineTextAlignment(.center)
-                        Button("Retry") { state.reload(sel) }
-                    }
-                    .padding(30)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if state.currentItems.isEmpty {
-                    placeholder(icon: "photo.on.rectangle", title: settings.t("emptyFolder"), text: "")
-                } else {
-                    VStack(spacing: 0) {
-                        QuickToolbar()
-                        Divider().overlay(theme.border.opacity(0.5))
+            if state.visibleItems.isEmpty {
+                emptyState
+            } else {
+                VStack(spacing: 0) {
+                    QuickToolbar()
+                    Divider().overlay(theme.border.opacity(0.5))
+                    ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(spacing: 10) {
-                                ForEach(state.currentItems) { item in
+                                ForEach(state.visibleItems) { item in
                                     MediaRowView(item: item)
                                 }
                             }
                             .padding(Metrics.listPadding)
                         }
+                        .onChange(of: state.scrollRequest) { _, request in
+                            if let r = request {
+                                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(r.id, anchor: .top) }
+                            }
+                        }
                     }
                 }
-            } else {
-                placeholder(icon: "tray.and.arrow.down",
-                            title: settings.t("placeholderTitle"),
-                            text: settings.t("placeholderText"))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.window)
+    }
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if let sel = state.selected, state.loading.contains(sel.path) {
+            progress
+        } else if let sel = state.selected, let err = state.loadErrors[sel.path] {
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 34)).foregroundColor(Theme.bad)
+                Text(err).foregroundColor(theme.secondary).multilineTextAlignment(.center)
+                Button("Retry") { state.reload(sel) }
+            }
+            .padding(30)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if state.viewAll && !state.loading.isEmpty {
+            progress
+        } else if state.selected != nil {
+            placeholder(icon: "photo.on.rectangle", title: settings.t("emptyFolder"), text: "")
+        } else {
+            placeholder(icon: "tray.and.arrow.down",
+                        title: settings.t("placeholderTitle"),
+                        text: settings.t("placeholderText"))
+        }
+    }
+
+    private var progress: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(settings.t("loading")).foregroundColor(theme.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func placeholder(icon: String, title: String, text: String) -> some View {
@@ -443,7 +483,7 @@ struct QuickToolbar: View {
 
     private var selectAllIcon: String {
         if state.allSelected { return "checkmark.square.fill" }
-        return state.selectedIDs.isEmpty ? "square" : "minus.square.fill"
+        return state.selectedItems.isEmpty ? "square" : "minus.square.fill"
     }
 
     var body: some View {
@@ -452,13 +492,13 @@ struct QuickToolbar: View {
             Button { state.toggleSelectAll() } label: {
                 Image(systemName: selectAllIcon)
                     .font(.system(size: Metrics.checkboxFont))
-                    .foregroundColor(state.selectedIDs.isEmpty ? theme.secondary : theme.accent)
+                    .foregroundColor(state.selectedItems.isEmpty ? theme.secondary : theme.accent)
                     .frame(width: Metrics.checkboxWidth)
             }
             .buttonStyle(.plain)
             .help(settings.t("tipSelectAll"))
 
-            Text(settings.t("selectedCount", state.selectedIDs.count))
+            Text(settings.t("selectedCount", state.selectedItems.count))
                 .font(.system(size: 12))
                 .foregroundColor(theme.secondary)
 
@@ -487,7 +527,7 @@ struct QuickToolbar: View {
                 Image(systemName: "eraser")
             }
             .buttonStyle(QuickButtonStyle())
-            .disabled(state.selectedIDs.isEmpty || state.isSaving)
+            .disabled(state.selectedItems.isEmpty || state.isSaving)
             .help(settings.t("clearSelected"))
         }
         .padding(.leading, Metrics.listPadding + Metrics.cardPadding)
