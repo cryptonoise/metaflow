@@ -70,8 +70,20 @@ struct EditorView: View {
             ZStack {
                 HStack(spacing: 12) {
                     Button { state.editorSave() } label: {
-                        Text(settings.t("save")).font(.system(size: 14, weight: .semibold))
-                            .frame(minWidth: 90)
+                        HStack(spacing: 8) {
+                            Text(settings.t("save")).font(.system(size: 14, weight: .semibold))
+                            // Индикатор несохранённых изменений, как в обычном режиме
+                            if state.editorDirtyCount > 0 {
+                                Text("\(state.editorDirtyCount)")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Theme.warn)
+                                    .foregroundColor(.black)
+                                    .clipShape(Capsule())
+                            }
+                        }
+                        .frame(minWidth: 90)
                     }
                     .buttonStyle(AccentButtonStyle())
                     .keyboardShortcut(.return, modifiers: .command)

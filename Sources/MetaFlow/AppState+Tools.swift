@@ -271,6 +271,9 @@ extension AppState {
         editorActive && editorItems.indices.contains(editorIndex) ? editorItems[editorIndex] : nil
     }
 
+    /// Сколько изменённых файлов запишет кнопка «Сохранить» в редакторе
+    var editorDirtyCount: Int { editorTouched.filter { $0.isModified }.count }
+
     func openEditor(_ item: MediaItem) {
         let list = currentItems
         guard let idx = list.firstIndex(where: { $0 === item }) else { return }
