@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 import UniformTypeIdentifiers
 
 struct UndoEntry {
@@ -24,6 +25,20 @@ struct LimitViolation: Identifiable {
     let details: String
 }
 
+/// Сообщение о закрытой папке (с обратным отсчётом)
+struct ClosedFolderNotice {
+    let name: String
+    var seconds: Int
+}
+
+struct ClosedFolderSnapshot {
+    let ref: FolderRef
+    let wasFavorite: Bool
+    let index: Int
+    let items: [MediaItem]?
+    let loadError: String?
+}
+
 struct ScrollRequest: Equatable {
     let id: UUID
     let nonce = UUID()
@@ -34,9 +49,9 @@ final class AppState: ObservableObject {
     static let shared = AppState()
     let settings = AppSettings.shared
 
-    @Published var openFolders: [FolderRef] = []
-    @Published var selected: FolderRef?
-    @Published private(set) var itemsByFolder: [String: [MediaItem]] = [:]
+    @Published var openFolders: [FolderRef] = [] { didSet { refreshVisible() } }
+    @Published var selected: FolderRef? { didSet { refreshVisible() } }
+    @Published private(set) var itemsByFolder: [String: [MediaItem]] = [:] { didSet { refreshVisible() } }
     @Published private(set) var loading: Set<String> = []
     @Published private(set) var loadErrors: [String: String] = [:]
     @Published private(set) var dirtyCount = 0
@@ -44,7 +59,27 @@ final class AppState: ObservableObject {
     @Published private(set) var canRedo = false
     @Published var status: String?
     @Published var isSaving = false
-    @Published var selectedIDs: Set<UUID> = []
+    @Published var selectedIDs: Set<UUID> = [] {
+        didSet {
+            // фильтр «Выбранные» зависит от галочек
+            if searchScope == .selected && !searchTerms.isEmpty { refreshVisible() }
+        }
+    }
+
+    /// Строка поиска и область поиска (меню у значка лупы)
+    @Published var searchText = "" { didSet { refreshVisible() } }
+    @Published var searchScope: SearchScope = .all { didSet { refreshVisible() } }
+    /// Файлы, показанные в рабочей области: по режиму «Вид», поиску, отсортированные по имени
+    @Published private(set) var visibleItems: [MediaItem] = []
+
+    /// Окно настройки панелей открыто
+    @Published var showToolbarEditor = false
+
+    /// Сообщение «папка закрыта | Отменить [10]» в строке состояния
+    @Published var closedNotice: ClosedFolderNotice?
+    private var closedSnapshot: ClosedFolderSnapshot?
+    private var closedTimer: Task<Void, Never>?
+    private var cancellables = Set<AnyCancellable>()
     /// Внутренний буфер обмена метаданных (заголовок, описание, ключевые слова)
     @Published var metaClipboard: MetaValues?
     @Published var showFindReplace = false
@@ -55,6 +90,7 @@ final class AppState: ObservableObject {
         didSet {
             UserDefaults.standard.set(viewAll, forKey: "viewAllFiles")
             selectedIDs.removeAll()
+            refreshVisible()
         }
     }
     @Published var scrollRequest: ScrollRequest?
@@ -79,6 +115,17 @@ final class AppState: ObservableObject {
 
     /// Перетаскиваемое сейчас ключевое слово (для изменения порядка)
     var draggingKeyword: (item: MediaItem, keyword: String)?
+    /// Перетаскиваемая кнопка панели (в редакторе панелей)
+    var draggingToolbar: ToolbarDrag?
+
+    init() {
+        // Избранное меняется в настройках (в том числе при импорте): пересобираем список файлов
+        settings.$favorites
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.refreshVisible() }
+            }
+            .store(in: &cancellables)
+    }
 
     private var undoStack: [UndoBatch] = []
     private var redoStack: [UndoBatch] = []
@@ -97,8 +144,45 @@ final class AppState: ObservableObject {
         return keys.flatMap { itemsByFolder[$0] ?? [] }
     }
 
-    /// Файлы, которые показаны в рабочей области
-    var visibleItems: [MediaItem] { viewAll ? allLoadedItems : currentItems }
+    /// Файлы выбранного режима «Вид» до поиска
+    var baseItems: [MediaItem] { viewAll ? allLoadedItems : currentItems }
+
+    var searchTerms: [String] {
+        searchText.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+    }
+
+    /// Пересобирает список показанных файлов. Вызывается при смене папок, режима, поиска и т.п.
+    /// (а не при каждой правке текста, чтобы карточка не исчезала, пока в ней печатают).
+    func refreshVisible() {
+        var list = baseItems
+        switch searchScope {
+        case .empty:
+            list = list.filter { $0.values.title.isEmpty && $0.values.description.isEmpty && $0.values.keywords.isEmpty }
+        case .photo:
+            list = list.filter { $0.kind == .photo }
+        case .video:
+            list = list.filter { $0.kind == .video }
+        case .all, .selected:
+            break
+        }
+        let terms = searchTerms
+        if searchScope != .empty && !terms.isEmpty {
+            if searchScope == .selected { list = list.filter { selectedIDs.contains($0.id) } }
+            list = list.filter { item in
+                let hay = item.values.title + " " + item.values.description + " " + item.values.keywords.joined(separator: " ")
+                return terms.allSatisfy {
+                    hay.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                }
+            }
+        }
+        // Всегда по имени файла
+        list.sort {
+            let c = $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent)
+            if c != .orderedSame { return c == .orderedAscending }
+            return $0.url.path < $1.url.path
+        }
+        if list.map({ $0.id }) != visibleItems.map({ $0.id }) { visibleItems = list }
+    }
 
     // MARK: - Окно ожидания для долгих действий
 
@@ -329,6 +413,7 @@ final class AppState: ObservableObject {
     }
 
     private func finishClose(_ ref: FolderRef) {
+        registerClosed(ref, wasFavorite: false)
         openFolders.removeAll { $0 == ref }
         let ids = Set((itemsByFolder[ref.path] ?? []).map { $0.id })
         purgeUndo(ids: ids)
@@ -349,8 +434,66 @@ final class AppState: ObservableObject {
     }
 
     func removeFavorite(_ ref: FolderRef) {
+        registerClosed(ref, wasFavorite: true)
         settings.removeFavorite(ref.path)
         if selected == ref { selected = nil }
+        refreshVisible()
+    }
+
+    // MARK: - Отмена закрытия папки (10 секунд)
+
+    private func registerClosed(_ ref: FolderRef, wasFavorite: Bool) {
+        closedTimer?.cancel()
+        let index = wasFavorite
+            ? (settings.favorites.firstIndex(of: ref.path) ?? settings.favorites.count)
+            : (openFolders.firstIndex(of: ref) ?? openFolders.count)
+        closedSnapshot = ClosedFolderSnapshot(ref: ref, wasFavorite: wasFavorite, index: index,
+                                              items: itemsByFolder[ref.path],
+                                              loadError: loadErrors[ref.path])
+        closedNotice = ClosedFolderNotice(name: ref.name, seconds: 10)
+        closedTimer = Task { [weak self] in
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                if Task.isCancelled { return }
+                guard let self else { return }
+                if var n = self.closedNotice {
+                    n.seconds -= 1
+                    self.closedNotice = n
+                }
+            }
+            if Task.isCancelled { return }
+            self?.closedNotice = nil
+            self?.closedSnapshot = nil
+        }
+    }
+
+    /// «Отменить» в строке состояния: папка возвращается в сайдбар
+    func undoCloseFolder() {
+        guard let snap = closedSnapshot else { return }
+        closedTimer?.cancel()
+        closedTimer = nil
+        closedSnapshot = nil
+        closedNotice = nil
+
+        if snap.wasFavorite {
+            if !settings.favorites.contains(snap.ref.path) {
+                var list = settings.favorites
+                list.insert(snap.ref.path, at: min(snap.index, list.count))
+                settings.favorites = list
+            }
+        } else {
+            if !openFolders.contains(snap.ref) {
+                openFolders.insert(snap.ref, at: min(snap.index, openFolders.count))
+            }
+            if let items = snap.items {
+                itemsByFolder[snap.ref.path] = items
+            } else if snap.ref.isLooseFiles {
+                itemsByFolder[snap.ref.path] = []
+            }
+            if let e = snap.loadError { loadErrors[snap.ref.path] = e }
+        }
+        select(snap.ref)
+        recount()
     }
 
     /// «Открыть…»: можно выбрать и папки, и отдельные файлы

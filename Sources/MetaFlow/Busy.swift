@@ -1,12 +1,15 @@
 import SwiftUI
 
-/// Большая анимация шрифтом Брайля с плавно меняющимися цветами. Показывается при долгих действиях.
+/// Анимация ожидания при долгих действиях: шарики «бегут» внутри скобок  [   •   •   • ]
+/// и на каждом шаге смещаются на один символ вправо. Цвет берётся из темы оформления.
 struct BusyOverlay: View {
     let label: String
     let detail: String?
     @Environment(\.theme) var theme
 
-    private let frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+    /// Сколько символов внутри скобок и через сколько символов стоят шарики
+    private let cells = 12
+    private let gap = 4
 
     var body: some View {
         ZStack {
@@ -14,18 +17,12 @@ struct BusyOverlay: View {
                 .contentShape(Rectangle())   // блокирует клики под окном
 
             VStack(spacing: 22) {
-                TimelineView(.animation(minimumInterval: 0.07)) { context in
-                    let t = context.date.timeIntervalSinceReferenceDate
-                    let step = Int(t / 0.08)
-                    HStack(spacing: 2) {
-                        ForEach(0..<5, id: \.self) { i in
-                            Text(frames[(step + i * 2) % frames.count])
-                                .font(.system(size: 112, weight: .regular, design: .monospaced))
-                        }
-                    }
-                    // Градиент, цвета которого непрерывно «текут» по кругу оттенков
-                    .foregroundStyle(LinearGradient(colors: gradient(t),
-                                                    startPoint: .leading, endPoint: .trailing))
+                TimelineView(.animation(minimumInterval: 0.05)) { context in
+                    let step = Int(context.date.timeIntervalSinceReferenceDate / 0.14)
+                    (Text("[").foregroundColor(theme.secondary)
+                     + Text(inner(step)).foregroundColor(theme.accent)
+                     + Text("]").foregroundColor(theme.secondary))
+                        .font(.system(size: 56, weight: .regular, design: .monospaced))
                 }
 
                 Text(label)
@@ -47,10 +44,15 @@ struct BusyOverlay: View {
         .transition(.opacity)
     }
 
-    private func gradient(_ t: Double) -> [Color] {
-        (0..<6).map { i in
-            Color(hue: (t * 0.18 + Double(i) * 0.14).truncatingRemainder(dividingBy: 1),
-                  saturation: 0.7, brightness: 1)
+    /// Шарики по кругу: каждый шаг сдвигает их на одну позицию вправо
+    private func inner(_ step: Int) -> String {
+        var chars = Array(repeating: " ", count: cells)
+        let shift = step % cells
+        var pos = shift
+        while pos < cells + shift {
+            chars[pos % cells] = "•"
+            pos += gap
         }
+        return chars.joined()
     }
 }

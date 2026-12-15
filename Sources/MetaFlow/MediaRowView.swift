@@ -17,99 +17,75 @@ struct MediaRowView: View {
     /// Ключевые слова: зелёный до лимита, красный выше лимита
     private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : Theme.good }
 
+    private var stripeColor: Color {
+        if isSelected { return theme.selection }
+        return item.isModified ? Theme.warn : theme.border
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Полоса с именем файла на всю ширину карточки: галочка, имя, кнопка перезаписи
-            HStack(spacing: 8) {
-                Button { state.toggleSelection(item) } label: {
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .font(.system(size: Metrics.checkboxFont))
-                        .foregroundColor(isSelected ? theme.accent : theme.secondary)
-                        .frame(width: Metrics.checkboxWidth)
+            header
+
+            VStack(alignment: .leading, spacing: 10) {
+                // Превью слева, заголовок и описание справа; пропорции превью учитываются
+                HStack(alignment: .center, spacing: 16) {
+                    ThumbnailView(item: item)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        FieldHeader(title: settings.t("title"), count: item.values.title.count,
+                                    limit: settings.limitTitle, color: titleColor,
+                                    hasValue: !item.values.title.isEmpty) {
+                            state.clearField(.title, of: item)
+                        }
+                        SyncedTextField(item: item, keyPath: \.title, multiline: false) {
+                            state.setTitle($0, for: item)
+                        }
+
+                        FieldHeader(title: settings.t("description"), count: item.values.description.count,
+                                    limit: settings.limitDescription, color: descColor,
+                                    hasValue: !item.values.description.isEmpty) {
+                            state.clearField(.description, of: item)
+                        }
+                        SyncedTextField(item: item, keyPath: \.description, multiline: true) {
+                            state.setDescription($0, for: item)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                .buttonStyle(.plain)
-                .help(settings.t("tipSelectFile"))
 
-                Image(systemName: item.kind == .video ? "video" : "photo")
-                    .font(.system(size: 14))
-                    .foregroundColor(theme.secondary)
-                    .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
-
-                Text(item.url.lastPathComponent)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                // В режиме «Все файлы» показываем, из какой папки файл
-                if state.viewAll && !item.folderName.isEmpty {
-                    Text(item.folderName)
-                        .font(.system(size: 12))
-                        .foregroundColor(theme.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                // Ключевые слова — во всю ширину карточки
+                FieldHeader(title: settings.t("keywords"), count: kwCount,
+                            limit: settings.limitKeywords, color: kwColor,
+                            hasValue: kwCount > 0) {
+                    state.clearField(.keywords, of: item)
                 }
+                KeywordsEditor(item: item)
 
-                Spacer(minLength: 8)
-
-                Button { state.rewrite(item) } label: {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundColor(theme.accent)
-                }
-                .buttonStyle(.plain)
-                .disabled(state.isSaving)
-                .help(settings.t("rewrite"))
-            }
-            .padding(.horizontal, Metrics.cardPadding)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.headerColor)
-
-            // Превью по центру по высоте карточки
-            HStack(alignment: .center, spacing: 16) {
-                ThumbnailView(item: item)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    FieldHeader(title: settings.t("title"), count: item.values.title.count,
-                                limit: settings.limitTitle, color: titleColor,
-                                hasValue: !item.values.title.isEmpty) {
-                        state.clearField(.title, of: item)
-                    }
-                    SyncedTextField(item: item, keyPath: \.title, multiline: false) {
-                        state.setTitle($0, for: item)
-                    }
-
-                    FieldHeader(title: settings.t("description"), count: item.values.description.count,
-                                limit: settings.limitDescription, color: descColor,
-                                hasValue: !item.values.description.isEmpty) {
-                        state.clearField(.description, of: item)
-                    }
-                    SyncedTextField(item: item, keyPath: \.description, multiline: true) {
-                        state.setDescription($0, for: item)
-                    }
-
-                    FieldHeader(title: settings.t("keywords"), count: kwCount,
-                                limit: settings.limitKeywords, color: kwColor,
-                                hasValue: kwCount > 0) {
-                        state.clearField(.keywords, of: item)
-                    }
-                    KeywordsEditor(item: item)
-
-                    if let e = item.saveError {
-                        Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
-                    }
+                if let e = item.saveError {
+                    Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
                 }
             }
             .padding(Metrics.cardPadding)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.card)
-        .overlay(alignment: .leading) {
-            Rectangle()
-                .fill(item.isModified ? Theme.warn : theme.border)
-                .frame(width: 4)
+        // Подсветка левой зоны выбранной карточки
+        .background(alignment: .leading) {
+            if isSelected {
+                UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6,
+                                       bottomTrailingRadius: 0, topTrailingRadius: 0)
+                    .fill(LinearGradient(colors: [theme.selection.opacity(0.22), theme.selection.opacity(0)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 240)
+            }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        // Фон без обрезки содержимого (обрезка по маске тормозит прокрутку)
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.card))
+        .overlay(alignment: .leading) {
+            UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6,
+                                   bottomTrailingRadius: 0, topTrailingRadius: 0)
+                .fill(stripeColor)
+                .frame(width: isSelected ? 6 : 4)
+        }
         .contentShape(Rectangle())
         .contextMenu {
             Button { state.openEditor(item) } label: {
@@ -135,6 +111,64 @@ struct MediaRowView: View {
                 }
             }
         }
+    }
+
+    /// Полоса с именем файла на всю ширину карточки: галочка, имя | папка, кнопка перезаписи
+    private var header: some View {
+        HStack(spacing: 8) {
+            Button { state.toggleSelection(item) } label: {
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: Metrics.checkboxFont))
+                    .foregroundColor(isSelected ? theme.accent : theme.secondary)
+                    .frame(width: Metrics.checkboxWidth)
+            }
+            .buttonStyle(.plain)
+            .help(settings.t("tipSelectFile"))
+
+            Image(systemName: item.kind == .video ? "video" : "photo")
+                .font(.system(size: 14))
+                .foregroundColor(theme.secondary)
+                .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
+
+            Text(item.url.lastPathComponent)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            // В режиме «Все» после разделителя показываем, из какой папки файл
+            if state.viewAll && !item.folderName.isEmpty {
+                Text("|")
+                    .font(.system(size: 13))
+                    .foregroundColor(theme.secondary.opacity(0.7))
+                Text(item.folderName)
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            if item.isModified {
+                Circle().fill(Theme.warn).frame(width: 8, height: 8)
+                    .help(settings.t("modifiedDot"))
+            }
+
+            Spacer(minLength: 8)
+
+            Button { state.rewrite(item) } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(theme.accent)
+            }
+            .buttonStyle(.plain)
+            .disabled(state.isSaving)
+            .help(settings.t("rewrite"))
+        }
+        .padding(.horizontal, Metrics.cardPadding)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.headerColor,
+                    in: UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 0,
+                                               bottomTrailingRadius: 0, topTrailingRadius: 6))
     }
 }
 
@@ -178,49 +212,77 @@ struct ThumbnailView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var image: NSImage?
+    @State private var aspect: CGFloat
+
+    init(item: MediaItem) {
+        self.item = item
+        // Если миниатюра уже в кэше, показываем её сразу, без мигания
+        _image = State(initialValue: ThumbnailLoader.shared.cached(item.url, width: Int(AppSettings.shared.thumbSize)))
+        _aspect = State(initialValue: item.aspect ?? 4.0 / 3.0)
+    }
 
     private var bucket: Int { Int(settings.thumbSize) }
 
+    /// Размер подстраивается под пропорции превью, а площадь остаётся примерно одинаковой
+    private var boxSize: CGSize {
+        let w0 = CGFloat(bucket)
+        let area = w0 * w0 * 0.75
+        let a = min(max(aspect, 0.4), 2.5)
+        return CGSize(width: (area * a).squareRoot().rounded(), height: (area / a).squareRoot().rounded())
+    }
+
     var body: some View {
-        let w = CGFloat(bucket)
-        let h = w * 0.75
-        ZStack(alignment: .bottomLeading) {
+        let size = boxSize
+        ZStack {
             RoundedRectangle(cornerRadius: 4).fill(theme.field)
             if let image {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: w, height: h)
+                    .frame(width: size.width, height: size.height)
             } else {
                 ProgressView().controlSize(.small)
-                    .frame(width: w, height: h)
-            }
-            if item.kind == .video {
-                Image(systemName: "video.fill")
-                    .font(.system(size: 11))
-                    .padding(5)
-                    .background(.black.opacity(0.6))
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .padding(6)
             }
         }
-        .frame(width: w, height: h)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(width: size.width, height: size.height)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { state.openEditor(item) }   // двойной клик: редактор на всё окно
         .help(settings.t("tipOpenEditor"))
+        .onAppear {
+            if image == nil, let c = ThumbnailLoader.shared.cached(item.url, width: bucket) { apply(c) }
+        }
         // Загрузка стартует, когда карточка появилась на экране, и отменяется при прокрутке мимо
         .task(id: bucket) {
             if let c = ThumbnailLoader.shared.cached(item.url, width: bucket) {
-                image = c
-                return
+                apply(c)
+            } else {
+                try? await Task.sleep(nanoseconds: 30_000_000)   // небольшая задержка при быстрой прокрутке
+                if Task.isCancelled { return }
+                if let img = await ThumbnailLoader.shared.load(item.url, width: bucket, fitting: true) {
+                    apply(img)
+                }
             }
-            try? await Task.sleep(nanoseconds: 80_000_000)   // небольшая задержка при быстрой прокрутке
             if Task.isCancelled { return }
-            image = await ThumbnailLoader.shared.load(item.url, width: bucket)
+            prefetchNext()
         }
         .onDisappear { image = nil }   // экономим память: картинка остаётся только в NSCache
+    }
+
+    private func apply(_ img: NSImage) {
+        image = img
+        let a = img.size.width / max(img.size.height, 1)
+        if a > 0 {
+            item.aspect = a
+            if abs(a - aspect) > 0.001 { aspect = a }
+        }
+    }
+
+    /// Заранее готовим превью следующих файлов, чтобы прокрутка не ждала загрузку
+    private func prefetchNext() {
+        let list = state.visibleItems
+        guard let idx = list.firstIndex(where: { $0 === item }) else { return }
+        let next = list.dropFirst(idx + 1).prefix(6).map { $0.url }
+        ThumbnailLoader.shared.prefetch(Array(next), width: bucket)
     }
 }
 
@@ -256,8 +318,7 @@ struct SyncedTextField: View {
         .foregroundColor(theme.text)
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .background(RoundedRectangle(cornerRadius: 5).fill(theme.field))
         .onChange(of: text) { _, new in commit(new) }
         .onChange(of: item.values[keyPath: keyPath]) { _, new in
             if new != text { text = new }
@@ -365,20 +426,21 @@ struct KeywordsEditor: View {
     @Environment(\.theme) var theme
 
     var body: some View {
-        FlowLayout(spacing: 6) {
+        let k = CGFloat(settings.keywordScale)
+        FlowLayout(spacing: 6 * k) {
             ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
                 KeywordChip(keyword: kw, index: index, item: item)
             }
             KeywordInput(placeholder: settings.t("addKeyword"),
                          textColor: theme.text,
                          placeholderColor: theme.secondary,
+                         fontSize: 13 * k,
                          onAdd: { word in state.addKeywords(word, to: item) })
-                .frame(width: 160, height: 24)
+                .frame(width: 160 * k, height: 24 * k)
         }
         .padding(8)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(theme.field)
-        .clipShape(RoundedRectangle(cornerRadius: 5))
+        .background(RoundedRectangle(cornerRadius: 5).fill(theme.field))
         .onDrop(of: [.plainText], delegate: EndDropDelegate(item: item, state: state))
     }
 }
@@ -396,24 +458,25 @@ struct KeywordChip: View {
     }
 
     var body: some View {
-        HStack(spacing: 5) {
+        let k = CGFloat(settings.keywordScale)
+        HStack(spacing: 5 * k) {
             Text(keyword)
-                .font(.system(size: 13))
+                .font(.system(size: 13 * k))
                 .foregroundColor(theme.text)
             Button {
                 state.removeKeyword(keyword, from: item)
             } label: {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .heavy))
+                Image(systemName: "xmark").font(.system(size: 9 * k, weight: .heavy))
             }
             .buttonStyle(.plain)
             .foregroundColor(theme.secondary)
             .help(settings.t("tipRemoveKeyword"))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(background)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .padding(.horizontal, 8 * k)
+        .padding(.vertical, 5 * k)
+        .background(RoundedRectangle(cornerRadius: 4).fill(background))
         .onDrag {
+            state.draggingToolbar = nil
             state.draggingKeyword = (item, keyword)
             return NSItemProvider(object: keyword as NSString)
         }

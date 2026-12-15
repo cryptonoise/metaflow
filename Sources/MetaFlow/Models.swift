@@ -41,6 +41,8 @@ final class MediaItem: ObservableObject, Identifiable {
     @Published var pendingClear = false
     /// Имя папки, где лежит файл (для режима «Все файлы»)
     var folderName = ""
+    /// Пропорция превью (ширина / высота); известна после загрузки миниатюры
+    var aspect: CGFloat?
 
     var isModified: Bool { values != saved || pendingClear }
 

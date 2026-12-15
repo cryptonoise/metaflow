@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // MARK: - Язык
 
@@ -30,6 +31,18 @@ struct Theme: Identifiable, Equatable {
     var headerColor: Color { headerOverride ?? accent.opacity(isDark ? 0.20 : 0.16) }
 
     func name(_ lang: AppLanguage) -> String { lang == .ru ? nameRu : nameEn }
+
+    /// Яркий цвет выделенной карточки (левая полоса и подсветка); подобран под каждую тему
+    var selection: Color {
+        switch id {
+        case "light": return Color(hex: 0xFFB300)
+        case "mint": return Color(hex: 0xF2A900)
+        case "forest": return Color(hex: 0xFFD84D)
+        case "sunset": return Color(hex: 0xFFE14D)
+        case "sand": return Color(hex: 0x2E7DD7)
+        default: return Color(hex: 0xFFD60A)
+        }
+    }
 
     static let dark = Theme(
         id: "dark", nameRu: "Тёмная", nameEn: "Dark", isDark: true,
@@ -121,6 +134,16 @@ final class AppSettings: ObservableObject {
         didSet { if limitKeywords < 1 { limitKeywords = 1 }; d.set(limitKeywords, forKey: "limitKeywords") }
     }
 
+    /// Панель инструментов (верхняя) и панель быстрого доступа (над списком файлов)
+    @Published var toolbarLayout: [ToolbarEntry] { didSet { Self.saveLayout(toolbarLayout, key: "toolbarLayout") } }
+    @Published var quickLayout: [ToolbarEntry] { didSet { Self.saveLayout(quickLayout, key: "quickLayout") } }
+    /// Где показывать подпись кнопок: слева, справа или снизу
+    @Published var labelPosition: LabelPosition { didSet { d.set(labelPosition.rawValue, forKey: "labelPosition") } }
+    /// Масштаб блоков ключевых слов (1 = 100%)
+    @Published var keywordScale: Double {
+        didSet { d.set(keywordScale, forKey: "keywordScale") }
+    }
+
     var theme: Theme { Theme.all.first { $0.id == themeID } ?? .dark }
 
     private init() {
@@ -133,6 +156,91 @@ final class AppSettings: ObservableObject {
         limitTitle = max(1, (d.object(forKey: "limitTitle") as? Int) ?? Limits.defaultTitle)
         limitDescription = max(1, (d.object(forKey: "limitDescription") as? Int) ?? Limits.defaultDescription)
         limitKeywords = max(1, (d.object(forKey: "limitKeywords") as? Int) ?? Limits.defaultKeywords)
+        toolbarLayout = Self.loadLayout("toolbarLayout") ?? ToolbarEntry.defaultToolbar()
+        quickLayout = Self.loadLayout("quickLayout") ?? ToolbarEntry.defaultQuick()
+        labelPosition = LabelPosition(rawValue: d.string(forKey: "labelPosition") ?? "") ?? .right
+        keywordScale = min(1.6, max(0.8, (d.object(forKey: "keywordScale") as? Double) ?? 1.0))
+    }
+
+    // MARK: Панели инструментов
+
+    private static func loadLayout(_ key: String) -> [ToolbarEntry]? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode([ToolbarEntry].self, from: data)
+    }
+
+    private static func saveLayout(_ list: [ToolbarEntry], key: String) {
+        if let data = try? JSONEncoder().encode(list) { UserDefaults.standard.set(data, forKey: key) }
+    }
+
+    func entries(for bar: BarID) -> [ToolbarEntry] { bar == .toolbar ? toolbarLayout : quickLayout }
+
+    /// Кнопка уже стоит на одной из панелей
+    func isPlaced(_ kind: ToolbarKind) -> Bool {
+        toolbarLayout.contains { $0.kind == kind } || quickLayout.contains { $0.kind == kind }
+    }
+
+    /// Ставит перетащенный элемент на панель: новый из редактора или переносит существующий
+    func place(_ drag: ToolbarDrag, into bar: BarID, at index: Int) {
+        var tb = toolbarLayout
+        var qk = quickLayout
+        var entry = ToolbarEntry(kind: drag.kind)
+        var target = index
+
+        if let id = drag.entryID {
+            var found = false
+            if let i = tb.firstIndex(where: { $0.id == id }) {
+                entry = tb.remove(at: i)
+                if bar == .toolbar && i < target { target -= 1 }
+                found = true
+            } else if let i = qk.firstIndex(where: { $0.id == id }) {
+                entry = qk.remove(at: i)
+                if bar == .quick && i < target { target -= 1 }
+                found = true
+            }
+            if !found && !drag.kind.isSpacer && isPlaced(drag.kind) { return }
+        } else if !drag.kind.isSpacer && isPlaced(drag.kind) {
+            return
+        }
+
+        if bar == .toolbar {
+            tb.insert(entry, at: min(max(target, 0), tb.count))
+        } else {
+            qk.insert(entry, at: min(max(target, 0), qk.count))
+        }
+        toolbarLayout = tb
+        quickLayout = qk
+    }
+
+    func removeEntry(_ id: UUID) {
+        toolbarLayout.removeAll { $0.id == id }
+        quickLayout.removeAll { $0.id == id }
+    }
+
+    func toggleLabel(_ id: UUID) {
+        if let i = toolbarLayout.firstIndex(where: { $0.id == id }) { toolbarLayout[i].showLabel.toggle() }
+        if let i = quickLayout.firstIndex(where: { $0.id == id }) { quickLayout[i].showLabel.toggle() }
+    }
+
+    func resetToolbars() {
+        toolbarLayout = ToolbarEntry.defaultToolbar()
+        quickLayout = ToolbarEntry.defaultQuick()
+        labelPosition = .right
+    }
+
+    // MARK: Размер окна
+
+    static func saveWindowSize(_ size: CGSize) {
+        guard size.width > 100, size.height > 100 else { return }
+        UserDefaults.standard.set(Double(size.width), forKey: "windowWidth")
+        UserDefaults.standard.set(Double(size.height), forKey: "windowHeight")
+    }
+
+    static func savedWindowSize() -> CGSize? {
+        let w = UserDefaults.standard.double(forKey: "windowWidth")
+        let h = UserDefaults.standard.double(forKey: "windowHeight")
+        guard w > 100, h > 100 else { return nil }
+        return CGSize(width: w, height: h)
     }
 
     func addFavorite(_ url: URL) {
@@ -176,12 +284,21 @@ struct SettingsSnapshot: Codable {
     var thumbSize: Double?
     var sidebarWidth: Double?
     var favorites: [String]?
+    var windowWidth: Double?
+    var windowHeight: Double?
+    var toolbarLayout: [ToolbarEntry]?
+    var quickLayout: [ToolbarEntry]?
+    var labelPosition: String?
+    var keywordScale: Double?
+    var viewAll: Bool?
 }
 
 extension AppSettings {
+    @MainActor
     func exportJSON() throws -> Data {
+        let win = AppSettings.currentWindowSize() ?? AppSettings.savedWindowSize()
         let snap = SettingsSnapshot(
-            version: 1,
+            version: 2,
             language: language.rawValue,
             theme: themeID,
             copyrightEnabled: copyrightEnabled,
@@ -191,13 +308,21 @@ extension AppSettings {
             limitKeywords: limitKeywords,
             thumbSize: thumbSize,
             sidebarWidth: UserDefaults.standard.object(forKey: "sidebarWidth") as? Double ?? 250,
-            favorites: favorites)
+            favorites: favorites,
+            windowWidth: win.map { Double($0.width) },
+            windowHeight: win.map { Double($0.height) },
+            toolbarLayout: toolbarLayout,
+            quickLayout: quickLayout,
+            labelPosition: labelPosition.rawValue,
+            keywordScale: keywordScale,
+            viewAll: UserDefaults.standard.object(forKey: "viewAllFiles") as? Bool ?? true)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try enc.encode(snap)
     }
 
     /// Применяет настройки из JSON. Значения, которых в файле нет, остаются прежними.
+    @MainActor
     func importJSON(_ data: Data) throws {
         let s = try JSONDecoder().decode(SettingsSnapshot.self, from: data)
         if let v = s.language, let l = AppLanguage(rawValue: v) { language = l }
@@ -210,6 +335,31 @@ extension AppSettings {
         if let v = s.thumbSize { thumbSize = min(320, max(100, v)) }
         if let v = s.sidebarWidth { UserDefaults.standard.set(min(480, max(180, v)), forKey: "sidebarWidth") }
         if let v = s.favorites { favorites = v }
+        if let v = s.toolbarLayout { toolbarLayout = v }
+        if let v = s.quickLayout { quickLayout = v }
+        if let v = s.labelPosition, let p = LabelPosition(rawValue: v) { labelPosition = p }
+        if let v = s.keywordScale { keywordScale = min(1.6, max(0.8, v)) }
+        if let v = s.viewAll { AppState.shared.viewAll = v }
+        if let w = s.windowWidth, let h = s.windowHeight {
+            AppSettings.saveWindowSize(CGSize(width: w, height: h))
+            AppSettings.applyWindowSize(CGSize(width: w, height: h))
+        }
+    }
+
+    /// Размер содержимого главного окна
+    @MainActor
+    static func currentWindowSize() -> CGSize? {
+        NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.contentView?.frame.size
+    }
+
+    /// Меняет размер главного окна (в пределах экрана и минимального размера)
+    @MainActor
+    static func applyWindowSize(_ size: CGSize) {
+        guard let w = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { return }
+        let screen = w.screen?.visibleFrame.size ?? CGSize(width: 3000, height: 2000)
+        let fixed = CGSize(width: min(max(size.width, 900), screen.width),
+                           height: min(max(size.height, 560), screen.height))
+        w.setContentSize(fixed)
     }
 }
 
@@ -223,7 +373,7 @@ enum Loc {
 
     static let table: [String: (String, String)] = [
         "favorites": ("Избранное", "Favorites"),
-        "opened": ("Папки", "Folders"),
+        "opened": ("Контент", "Content"),
         "title": ("Заголовок", "Title"),
         "description": ("Описание", "Description"),
         "keywords": ("Ключевые слова", "Keywords"),
@@ -240,8 +390,8 @@ enum Loc {
         "itemsCount": ("Файлов: %d", "Items: %d"),
         "modifiedCount": ("Изменено: %d", "Modified: %d"),
         "noChanges": ("Нет изменений", "No changes"),
-        "placeholderTitle": ("Перетащите папку сюда", "Drop a folder here"),
-        "placeholderText": ("или выберите её слева / нажмите «Открыть папку»", "or pick one on the left / press “Open Folder”"),
+        "placeholderTitle": ("Перетащите файлы сюда", "Drop files here"),
+        "placeholderText": ("", ""),
         "emptyFolder": ("В папке нет файлов JPG, JPEG, MOV, MP4", "No JPG, JPEG, MOV or MP4 files in this folder"),
         "loading": ("Чтение метаданных…", "Reading metadata…"),
         "saving": ("Сохранение %d из %d…", "Saving %d of %d…"),
@@ -338,9 +488,9 @@ enum Loc {
         "tipZoomReset": ("Сбросить масштаб", "Reset zoom"),
         "kindPhoto": ("Фото", "Photo"),
         "kindVideo": ("Видео", "Video"),
-        "viewAll": ("Все файлы", "All files"),
-        "viewNested": ("Вложенные", "Nested"),
-        "tipViewMode": ("Все файлы: в рабочей области файлы из всех папок. Вложенные: только файлы активной папки", "All files: the workspace shows files from all folders. Nested: only files of the active folder"),
+        "viewAll": ("Все", "All"),
+        "viewNested": ("По содержимому", "By content"),
+        "tipViewMode": ("Все: в рабочей области файлы из всех добавленных папок. По содержимому: только файлы активной папки", "All: the workspace shows files from all added folders. By content: only files of the active folder"),
         "limitAlertTitle": ("Превышены лимиты", "Limits exceeded"),
         "limitAlertText": ("Файлов с превышенными лимитами: %d. Сохранить их всё равно?", "Files over the limits: %d. Save them anyway?"),
         "saveAnyway": ("Сохранить всё равно", "Save anyway"),
@@ -348,7 +498,7 @@ enum Loc {
         "limDescription": ("описание %d из %d", "description %d of %d"),
         "limKeywords": ("ключевые слова %d из %d", "keywords %d of %d"),
         "busyWriting": ("Запись метаданных в файлы…", "Writing metadata to files…"),
-        "editorCounter": ("%d файл из %d", "File %d of %d"),
+        "editorCounter": ("%d из %d", "%d of %d"),
         "back": ("Назад", "Back"),
         "tipBack": ("Вернуться в основное окно без сохранения изменений, сделанных в редакторе (Esc)", "Return to the main window without saving the changes made in the editor (Esc)"),
         "tipSelectAll": ("Выделить все файлы / снять выделение", "Select all files / deselect"),
@@ -356,5 +506,45 @@ enum Loc {
         "settingsThumb": ("Размер превью", "Thumbnail size"),
         "settingsThumbHint": ("Чем меньше превью, тем быстрее работает программа и прокручивается список.",
                               "Smaller thumbnails make the app and scrolling faster."),
+        "viewMenu": ("Вид", "View"),
+        "customize": ("Настроить…", "Customize…"),
+        "showLabel": ("Показать подпись", "Show Label"),
+        "toolbarEditorTitle": ("Настройка панелей", "Customize Toolbars"),
+        "tbEditorHint": ("Перетаскивайте кнопки на панель инструментов или на панель быстрого доступа (над списком файлов), меняйте их местами. Чтобы убрать кнопку с панели, перетащите её обратно в эту область.",
+                         "Drag buttons onto the toolbar or the quick-access bar (above the file list) and rearrange them. To remove a button, drag it back into this area."),
+        "tbLabelPosition": ("Подпись кнопок:", "Button labels:"),
+        "labelLeft": ("Слева", "Left"),
+        "labelRight": ("Справа", "Right"),
+        "labelBottom": ("Снизу", "Below"),
+        "tbReset": ("По умолчанию", "Restore Defaults"),
+        "done": ("Готово", "Done"),
+        "tbOpenFolder": ("Открыть", "Open"),
+        "tbFindReplace": ("Найти и заменить", "Find & Replace"),
+        "tbAppend": ("Добавить в конец", "Append"),
+        "tbImportCSV": ("Импорт CSV", "Import CSV"),
+        "tbExportCSV": ("Экспорт CSV", "Export CSV"),
+        "tbClearMeta": ("Очистить", "Clear"),
+        "tbUndo": ("Отменить", "Undo"),
+        "tbRedo": ("Повторить", "Redo"),
+        "tbSave": ("Сохранить", "Save"),
+        "tbView": ("Вид", "View"),
+        "tbSearch": ("Строка поиска", "Search Field"),
+        "tbSeparator": ("Разделитель", "Separator"),
+        "tbSpace": ("Интервал", "Space"),
+        "tbFlexible": ("Гибкий интервал", "Flexible Space"),
+        "searchAll": ("Все", "All"),
+        "searchSelected": ("Выбранные", "Selected"),
+        "searchEmpty": ("Пустые", "Empty"),
+        "searchPhoto": ("Фото", "Photos"),
+        "searchVideo": ("Видео", "Videos"),
+        "searchPlaceholder": ("Поиск по заголовку, описанию, ключевым словам…", "Search title, description, keywords…"),
+        "searchEmptyHint": ("Файлы без заголовка, описания и ключевых слов", "Files without title, description and keywords"),
+        "folderClosed": ("%@ папка закрыта", "%@ folder closed"),
+        "undoClose": ("Отменить", "Undo"),
+        "settingsKeywordSize": ("Размер блоков ключевых слов", "Keyword block size"),
+        "settingsKeywordHint": ("Меняет размер блоков ключевых слов в карточках и в редакторе.", "Changes the size of keyword blocks in cards and in the editor."),
+        "modifiedDot": ("Есть несохранённые изменения", "Has unsaved changes"),
+        "tipPlay": ("Воспроизвести", "Play"),
+        "tipPause": ("Пауза", "Pause"),
     ]
 }

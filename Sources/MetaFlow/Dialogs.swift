@@ -132,26 +132,27 @@ struct FindReplaceView: View {
                     .onSubmit { if canRun { run() } }
             }
 
-            // Область поиска: три галочки в одну строку
-            VStack(alignment: .leading, spacing: 8) {
+            // Область поиска: три галочки в одну строку (три равные колонки)
+            VStack(alignment: .leading, spacing: 10) {
                 Text(settings.t("searchScope")).font(.system(size: 14, weight: .semibold))
-                HStack(spacing: 20) {
-                    Toggle(settings.t("scopeTitles"), isOn: $inTitles)
-                    Toggle(settings.t("scopeDescriptions"), isOn: $inDescriptions)
-                    Toggle(settings.t("scopeKeywords"), isOn: $inKeywords)
-                    Spacer(minLength: 0)
-                }
+                checkRow(
+                    (settings.t("scopeTitles"), $inTitles),
+                    (settings.t("scopeDescriptions"), $inDescriptions),
+                    (settings.t("scopeKeywords"), $inKeywords))
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
 
-            // Параметры поиска: две галочки в одну строку
-            HStack(spacing: 24) {
-                Toggle(settings.t("matchCase"), isOn: $matchCase)
-                Toggle(settings.t("wholeWords"), isOn: $wholeWords)
-                Spacer(minLength: 0)
+            // Параметры поиска: те же колонки, галочки стоят ровно под галочками выше
+            VStack(alignment: .leading, spacing: 0) {
+                checkRow(
+                    (settings.t("matchCase"), $matchCase),
+                    (settings.t("wholeWords"), $wholeWords))
             }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
 
             Text(settings.t("replaceTarget", state.findReplaceTargetCount))
                 .font(.system(size: 13))
@@ -168,10 +169,27 @@ struct FindReplaceView: View {
                     .disabled(!canRun)
             }
         }
-        .toggleStyle(.checkbox)
+        .toggleStyle(SquareCheckToggleStyle())
         .font(.system(size: 14))
         .padding(22)
         .frame(width: 500)
+    }
+
+    /// Ряд галочек: всегда три равные колонки, чтобы галочки ровно стояли друг под другом
+    private func checkRow(_ items: (String, Binding<Bool>)...) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            ForEach(0..<3, id: \.self) { i in
+                Group {
+                    if i < items.count {
+                        Toggle(items[i].0, isOn: items[i].1)
+                    } else {
+                        Color.clear.frame(height: 1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(minHeight: 24)
     }
 
     private func run() {
@@ -251,7 +269,7 @@ struct AppendView: View {
                     Text(settings.t("keywords")).font(.system(size: 14, weight: .semibold))
                     Spacer()
                     Toggle(settings.t("position"), isOn: $usePosition)
-                        .toggleStyle(.checkbox)
+                        .toggleStyle(SquareCheckToggleStyle())
                     TextField("", value: $position, format: .number)
                         .multilineTextAlignment(.trailing)
                         .flatField(theme)

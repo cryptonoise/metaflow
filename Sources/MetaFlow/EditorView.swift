@@ -29,7 +29,11 @@ struct EditorView: View {
             // Большое превью с масштабированием
             ZStack {
                 theme.card
-                if let image {
+                if item.kind == .video {
+                    // Видео: большая кнопка воспроизведения и полоса перемотки
+                    VideoPreviewView(url: item.url, still: image)
+                        .id(item.id)
+                } else if let image {
                     ZoomableImageView(image: image)
                         .id(item.id)
                 } else {
@@ -62,14 +66,14 @@ struct EditorView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
 
-            // Счётчик: «2 файл из 50» синим цветом в рамке
+            // Счётчик: «2 из 50» цветом темы оформления в рамке
             Text(settings.t("editorCounter", state.editorIndex + 1, state.editorItems.count))
                 .font(.system(size: 13, weight: .bold).monospacedDigit())
-                .foregroundColor(Theme.blue)
+                .foregroundColor(theme.accent)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
-                .background(Theme.blue.opacity(0.14))
-                .overlay(Capsule().stroke(Theme.blue.opacity(0.55), lineWidth: 1))
+                .background(theme.accent.opacity(0.14))
+                .overlay(Capsule().stroke(theme.accent.opacity(0.55), lineWidth: 1))
                 .clipShape(Capsule())
                 .fixedSize()
 

@@ -6,7 +6,7 @@ import AVFoundation
 
 /// Загрузка миниатюр с кэшем в памяти (NSCache с лимитом ~256 МБ).
 /// Системный QuickLook сам кэширует миниатюры на диске, поэтому повторные запросы быстрые.
-final class ThumbnailLoader {
+final class ThumbnailLoader: @unchecked Sendable {
     static let shared = ThumbnailLoader()
     private let cache = NSCache<NSString, NSImage>()
 
@@ -20,11 +20,14 @@ final class ThumbnailLoader {
         cache.object(forKey: key(url, w))
     }
 
-    func load(_ url: URL, width w: Int) async -> NSImage? {
+    /// `fitting`: превью для карточек — вписывается в квадрат побольше, чтобы вертикальные кадры были чёткими
+    func load(_ url: URL, width w: Int, fitting: Bool = false) async -> NSImage? {
         if let c = cached(url, width: w) { return c }
 
+        let bound = fitting ? CGSize(width: Double(w) * 1.4, height: Double(w) * 1.4)
+                            : CGSize(width: w, height: w * 3 / 4)
         let req = QLThumbnailGenerator.Request(
-            fileAt: url, size: CGSize(width: w, height: w * 3 / 4), scale: 2,
+            fileAt: url, size: bound, scale: 2,
             representationTypes: .thumbnail)
 
         let image: NSImage? = await withTaskCancellationHandler {
@@ -47,6 +50,18 @@ final class ThumbnailLoader {
             cache.setObject(image, forKey: key(url, w), cost: cost)
         }
         return image
+    }
+
+    /// Фоновая подгрузка миниатюр (по одной), чтобы прокрутка не ждала загрузку
+    func prefetch(_ urls: [URL], width w: Int) {
+        let todo = urls.filter { cached($0, width: w) == nil }
+        guard !todo.isEmpty else { return }
+        Task.detached(priority: .utility) { [self] in
+            for u in todo {
+                if Task.isCancelled { return }
+                _ = await self.load(u, width: w, fitting: true)
+            }
+        }
     }
 }
 

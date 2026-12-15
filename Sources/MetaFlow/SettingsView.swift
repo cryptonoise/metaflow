@@ -6,7 +6,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             AppearanceTab()
-                .frame(height: 450)
+                .frame(height: 560)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
                 .frame(height: 150)
@@ -56,6 +56,20 @@ struct AppearanceTab: View {
                         .frame(width: 60, alignment: .trailing)
                 }
                 Text(settings.t("settingsThumbHint"))
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+
+            Section(settings.t("settingsKeywordSize")) {
+                HStack {
+                    Text("A").font(.system(size: 10))
+                    Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
+                    Text("A").font(.system(size: 18))
+                    Text("\(Int((settings.keywordScale * 100).rounded()))%")
+                        .monospacedDigit()
+                        .frame(width: 60, alignment: .trailing)
+                }
+                Text(settings.t("settingsKeywordHint"))
                     .font(.footnote)
                     .foregroundColor(.secondary)
             }

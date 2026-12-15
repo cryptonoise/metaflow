@@ -66,6 +66,13 @@ struct ContentView: View {
             }
         }
         .overlay {
+            // Редактор панелей: плавающее окно, остальное окно остаётся рабочим (кнопки можно перетаскивать на панели)
+            if state.showToolbarEditor {
+                ToolbarEditorLayer()
+            }
+        }
+        .background(WindowSizeTracker())
+        .overlay {
             // Долгие действия (дольше 2 секунд): большая анимация
             if let label = state.busyLabel {
                 BusyOverlay(label: label, detail: state.busyDetail)
@@ -112,92 +119,53 @@ struct SidebarDivider: View {
     }
 }
 
-// MARK: - Кнопки верхней панели
+// MARK: - Размер окна (запоминается и восстанавливается)
 
-struct BarButtonStyle: ButtonStyle {
-    @Environment(\.theme) var theme
-    @Environment(\.isEnabled) var isEnabled
+struct WindowSizeTracker: NSViewRepresentable {
+    final class TrackerView: NSView {
+        var observer: NSObjectProtocol?
+        var applied = false
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 11)
-            .padding(.vertical, 8)
-            .background(configuration.isPressed ? theme.accent.opacity(0.35) : theme.field)
-            .clipShape(RoundedRectangle(cornerRadius: 7))
-            .opacity(isEnabled ? 1 : 0.4)
-    }
-}
-
-struct BarIconButton: View {
-    let icon: String
-    let tip: String
-    var disabled = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 20))
-                .frame(width: 26, height: 24)
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let o = observer { NotificationCenter.default.removeObserver(o); observer = nil }
+            guard let w = window else { return }
+            if !applied {
+                applied = true
+                if let size = AppSettings.savedWindowSize() {
+                    let screen = w.screen?.visibleFrame.size ?? CGSize(width: 3000, height: 2000)
+                    w.setContentSize(CGSize(width: min(max(size.width, 900), screen.width),
+                                            height: min(max(size.height, 560), screen.height)))
+                }
+            }
+            observer = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResizeNotification, object: w, queue: .main) { [weak w] _ in
+                guard let w else { return }
+                MainActor.assumeIsolated {
+                    if let size = w.contentView?.frame.size { AppSettings.saveWindowSize(size) }
+                }
+            }
         }
-        .buttonStyle(BarButtonStyle())
-        .disabled(disabled)
-        .help(tip)
+
+        deinit {
+            if let o = observer { NotificationCenter.default.removeObserver(o) }
+        }
     }
+
+    func makeNSView(context: Context) -> TrackerView { TrackerView() }
+    func updateNSView(_ v: TrackerView, context: Context) {}
 }
+
+// MARK: - Панель инструментов (верхняя)
 
 struct TopBar: View {
-    @EnvironmentObject var state: AppState
-    @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
     var body: some View {
-        HStack(spacing: 10) {
-            BarIconButton(icon: "folder.badge.plus", tip: settings.t("tipOpenFolder")) {
-                state.chooseToOpen()
-            }
-            BarIconButton(icon: "text.magnifyingglass", tip: settings.t("tipFindReplace"),
-                          disabled: state.visibleItems.isEmpty) {
-                state.showFindReplace = true
-            }
-            BarIconButton(icon: "text.append", tip: settings.t("tipAppend"),
-                          disabled: state.selectedItems.count < 2) {
-                state.showAppend = true
-            }
-
-            Spacer()
-
-            BarIconButton(icon: "arrow.uturn.backward", tip: settings.t("tipUndo"),
-                          disabled: !state.canUndo) { state.undo() }
-            BarIconButton(icon: "arrow.uturn.forward", tip: settings.t("tipRedo"),
-                          disabled: !state.canRedo) { state.redo() }
-
-            Button { Task { await state.saveAll() } } label: {
-                HStack(spacing: 8) {
-                    FloppyShape()
-                        .stroke(style: StrokeStyle(lineWidth: 1.7, lineJoin: .round))
-                        .frame(width: 22, height: 22)
-                    Text(settings.t("save")).font(.system(size: 14, weight: .medium))
-                    if state.dirtyCount > 0 {
-                        Text("\(state.dirtyCount)")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Theme.warn)
-                            .foregroundColor(.black)
-                            .clipShape(Capsule())
-                    }
-                }
-                .frame(height: 24)
-                .foregroundColor(state.dirtyCount > 0 ? theme.accent : theme.text)
-            }
-            .buttonStyle(BarButtonStyle())
-            .disabled(state.dirtyCount == 0 || state.isSaving)
-            .help(settings.t("tipSave"))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(theme.window)
+        ToolbarBarView(bar: .toolbar)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(theme.window)
     }
 }
 
@@ -210,6 +178,24 @@ struct StatusBar: View {
 
     var body: some View {
         HStack {
+            if let n = state.closedNotice {
+                // «111 папка закрыта | Отменить [ 10 ]»
+                HStack(spacing: 8) {
+                    Text(settings.t("folderClosed", n.name))
+                        .foregroundColor(theme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text("|").foregroundColor(theme.secondary.opacity(0.6))
+                    Button { state.undoCloseFolder() } label: {
+                        Text(settings.t("undoClose")).fontWeight(.semibold)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundColor(theme.accent)
+                    Text("[ \(n.seconds) ]")
+                        .monospacedDigit()
+                        .foregroundColor(theme.secondary)
+                }
+            }
             if let s = state.status {
                 Text(s).foregroundColor(theme.accent)
             }
@@ -260,17 +246,6 @@ struct SidebarView: View {
             }
             .padding(10)
         }
-
-            // Переключатель вида: все файлы из всех папок или только файлы активной папки
-            Rectangle().fill(theme.border.opacity(0.8)).frame(height: 1)
-            Picker("", selection: $state.viewAll) {
-                Text(settings.t("viewAll")).tag(true)
-                Text(settings.t("viewNested")).tag(false)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .help(settings.t("tipViewMode"))
-            .padding(10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.sidebar)
@@ -303,9 +278,18 @@ struct FolderRow: View {
     private var count: Int? { state.itemsByFolder[ref.path]?.count }
     private var hasChanges: Bool { state.itemsByFolder[ref.path]?.contains { $0.isModified } ?? false }
     private var isSelected: Bool { state.selected == ref }
+    /// Иконка зависит от содержимого: у видео свои значки
     private var icon: String {
-        if ref.isLooseFiles { return "photo.on.rectangle" }
-        return isFavorite ? "star.fill" : "folder.fill"
+        let items = state.itemsByFolder[ref.path] ?? []
+        let videos = items.filter { $0.kind == .video }.count
+        let onlyVideo = !items.isEmpty && videos == items.count
+        let mixed = videos > 0 && videos < items.count
+        if ref.isLooseFiles {
+            if onlyVideo { return "film" }
+            return mixed ? "rectangle.stack" : "photo.on.rectangle"
+        }
+        if isFavorite { return "star.fill" }
+        return onlyVideo ? "film.stack" : "folder.fill"
     }
 
     /// Разрешаем перенос строки после «_», «-», «.», чтобы длинные имена переносились аккуратно
@@ -387,23 +371,29 @@ struct MainArea: View {
 
     var body: some View {
         Group {
-            if state.visibleItems.isEmpty {
+            if state.baseItems.isEmpty && !state.showToolbarEditor {
                 emptyState
             } else {
                 VStack(spacing: 0) {
                     QuickToolbar()
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            LazyVStack(spacing: 10) {
-                                ForEach(state.visibleItems) { item in
-                                    MediaRowView(item: item)
+                    if state.baseItems.isEmpty {
+                        emptyState
+                    } else if state.visibleItems.isEmpty {
+                        placeholder(icon: "magnifyingglass", title: settings.t("nothingFound"), text: "")
+                    } else {
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: 10) {
+                                    ForEach(state.visibleItems) { item in
+                                        MediaRowView(item: item)
+                                    }
                                 }
+                                .padding(Metrics.listPadding)
                             }
-                            .padding(Metrics.listPadding)
-                        }
-                        .onChange(of: state.scrollRequest) { _, request in
-                            if let r = request {
-                                withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(r.id, anchor: .top) }
+                            .onChange(of: state.scrollRequest) { _, request in
+                                if let r = request {
+                                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(r.id, anchor: .top) }
+                                }
                             }
                         }
                     }
@@ -461,20 +451,6 @@ struct MainArea: View {
 
 // MARK: - Панель быстрых инструментов (над списком файлов)
 
-struct QuickButtonStyle: ButtonStyle {
-    @Environment(\.theme) var theme
-    @Environment(\.isEnabled) var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(configuration.isPressed ? theme.accent.opacity(0.35) : theme.field)
-            .clipShape(RoundedRectangle(cornerRadius: 5))
-            .opacity(isEnabled ? 1 : 0.35)
-    }
-}
-
 struct QuickToolbar: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
@@ -500,41 +476,16 @@ struct QuickToolbar: View {
             Text(settings.t("selectedCount", state.selectedItems.count))
                 .font(.system(size: 12))
                 .foregroundColor(theme.secondary)
+                .fixedSize()
 
-            Spacer()
-
-            Button { state.importCSV() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.down.doc")
-                    Text(settings.t("importCSV")).font(.system(size: 12, weight: .medium))
-                }
-            }
-            .buttonStyle(QuickButtonStyle())
-            .disabled(state.isSaving)
-            .help(settings.t("importCSVTip"))
-
-            Button { state.exportCSV() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.up.doc")
-                    Text(settings.t("exportCSV")).font(.system(size: 12, weight: .medium))
-                }
-            }
-            .buttonStyle(QuickButtonStyle())
-            .help(settings.t("exportCSVTip"))
-
-            Button { state.clearSelectedMetadata() } label: {
-                Image(systemName: "eraser")
-            }
-            .buttonStyle(QuickButtonStyle())
-            .disabled(state.selectedItems.isEmpty || state.isSaving)
-            .help(settings.t("clearSelected"))
+            // Остальное содержимое панели настраивается (правый клик → «Настроить…»)
+            ToolbarBarView(bar: .quick)
         }
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
         // Панель по краям совпадает с карточками и так же закруглена
-        .background(theme.sidebar.opacity(0.75))
+        .background(RoundedRectangle(cornerRadius: 6).fill(theme.sidebar.opacity(0.75)))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border.opacity(0.6), lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
         .padding(.horizontal, Metrics.listPadding)
         .padding(.top, 10)
         .padding(.bottom, 2)
