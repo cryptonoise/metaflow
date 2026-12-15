@@ -18,7 +18,7 @@ struct ModalLayer<Content: View>: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.38)
+            Color.black.opacity(0.25)
                 .contentShape(Rectangle())
 
             VStack(spacing: 0) {
@@ -49,7 +49,7 @@ struct ModalLayer<Content: View>: View {
             }
             .background(theme.window)
             .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 22, x: 0, y: 8)
+            .fixedSize()          // окно по размеру содержимого, а не во всю ширину
             .offset(offset)
         }
         .foregroundColor(theme.text)
@@ -171,7 +171,7 @@ struct FindReplaceView: View {
         .toggleStyle(.checkbox)
         .font(.system(size: 14))
         .padding(22)
-        .frame(width: 560)
+        .frame(width: 500)
     }
 
     private func run() {
@@ -277,7 +277,7 @@ struct AppendView: View {
         }
         .font(.system(size: 14))
         .padding(22)
-        .frame(width: 600)
+        .frame(width: 540)
     }
 
     private func run() {
@@ -371,7 +371,7 @@ struct StackThumb: View {
         .frame(width: 144, height: 108)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.9), lineWidth: 3))
-        .shadow(color: .black.opacity(0.35), radius: 3, x: 0, y: 1)
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.black.opacity(0.18), lineWidth: 1))
         .task { image = await ThumbnailLoader.shared.load(item.url, width: 200) }
     }
 }
@@ -425,6 +425,6 @@ struct LimitAlertView: View {
             }
         }
         .padding(22)
-        .frame(width: 620)
+        .frame(width: 560)
     }
 }

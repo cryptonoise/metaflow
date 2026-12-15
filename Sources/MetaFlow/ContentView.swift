@@ -392,7 +392,6 @@ struct MainArea: View {
             } else {
                 VStack(spacing: 0) {
                     QuickToolbar()
-                    Divider().overlay(theme.border.opacity(0.5))
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(spacing: 10) {
@@ -530,9 +529,14 @@ struct QuickToolbar: View {
             .disabled(state.selectedItems.isEmpty || state.isSaving)
             .help(settings.t("clearSelected"))
         }
-        .padding(.leading, Metrics.listPadding + Metrics.cardPadding)
-        .padding(.trailing, 14)
-        .padding(.vertical, 7)
-        .background(theme.sidebar.opacity(0.6))
+        .padding(.horizontal, Metrics.cardPadding)
+        .padding(.vertical, 8)
+        // Панель по краям совпадает с карточками и так же закруглена
+        .background(theme.sidebar.opacity(0.75))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border.opacity(0.6), lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .padding(.horizontal, Metrics.listPadding)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
     }
 }

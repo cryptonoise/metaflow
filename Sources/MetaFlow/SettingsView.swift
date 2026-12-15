@@ -6,13 +6,16 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             AppearanceTab()
+                .frame(height: 450)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
+                .frame(height: 150)
                 .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
             LimitsTab()
+                .frame(height: 290)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
-        .frame(width: 540, height: 540)
+        .frame(width: 540)
     }
 }
 

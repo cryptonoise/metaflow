@@ -75,6 +75,7 @@ struct Theme: Identifiable, Equatable {
     static let bad = Color(red: 0.95, green: 0.30, blue: 0.30)
     static let warn = Color(red: 0.98, green: 0.68, blue: 0.18)
     static let coral = Color(red: 1.0, green: 0.56, blue: 0.52)
+    static let blue = Color(red: 0.22, green: 0.52, blue: 1.0)
 }
 
 extension Color {
@@ -317,7 +318,7 @@ enum Loc {
         "tabLimits": ("Лимиты", "Limits"),
         "limitsHint": ("Лимиты влияют на цвет счётчиков: когда значение больше лимита, счётчик становится красным.", "Limits control the counter colors: a counter turns red when the value exceeds its limit."),
         "resetLimits": ("Сбросить по умолчанию", "Reset to defaults"),
-        "aboutApp": ("О программе MetaFlow", "About MetaFlow"),
+        "aboutApp": ("О программе…", "About…"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара", "Drag to resize the sidebar"),
         "importSettings": ("Импорт настроек…", "Import Settings…"),
         "exportSettings": ("Экспорт настроек…", "Export Settings…"),
@@ -347,6 +348,9 @@ enum Loc {
         "limDescription": ("описание %d из %d", "description %d of %d"),
         "limKeywords": ("ключевые слова %d из %d", "keywords %d of %d"),
         "busyWriting": ("Запись метаданных в файлы…", "Writing metadata to files…"),
+        "editorCounter": ("%d файл из %d", "File %d of %d"),
+        "back": ("Назад", "Back"),
+        "tipBack": ("Вернуться в основное окно без сохранения изменений, сделанных в редакторе (Esc)", "Return to the main window without saving the changes made in the editor (Esc)"),
         "tipSelectAll": ("Выделить все файлы / снять выделение", "Select all files / deselect"),
         "showInFinderMenu": ("Показать в проводнике", "Show in Finder"),
         "settingsThumb": ("Размер превью", "Thumbnail size"),

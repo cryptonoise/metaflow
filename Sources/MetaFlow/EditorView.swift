@@ -24,32 +24,7 @@ struct EditorView: View {
     @ViewBuilder
     private func content(_ item: MediaItem) -> some View {
         VStack(spacing: 0) {
-            // Имя файла, позиция в папке и крестик закрытия
-            HStack(spacing: 10) {
-                Image(systemName: item.kind == .video ? "video" : "photo")
-                    .font(.system(size: 14))
-                    .foregroundColor(theme.secondary)
-                    .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
-                Text(item.url.lastPathComponent)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer()
-                Text("\(state.editorIndex + 1) / \(state.editorItems.count)")
-                    .font(.system(size: 14, weight: .semibold).monospacedDigit())
-                    .foregroundColor(theme.accent)
-                Button { state.editorCancel() } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .bold))
-                        .frame(width: 22, height: 22)
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(theme.text)
-                .help(settings.t("tipClose"))
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 9)
-            .background(theme.headerColor)
+            topBar(item)
 
             // Большое превью с масштабированием
             ZStack {
@@ -71,65 +46,94 @@ struct EditorView: View {
                 .id(item.id)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
-
-            Divider().overlay(theme.border.opacity(0.6))
-
-            // Кнопки: стрелка влево, по центру «Сохранить» и «Отмена», стрелка вправо
-            ZStack {
-                HStack(spacing: 12) {
-                    Button { state.editorSave() } label: {
-                        HStack(spacing: 8) {
-                            Text(settings.t("save")).font(.system(size: 14, weight: .semibold))
-                            // Индикатор несохранённых изменений, как в обычном режиме
-                            if state.editorDirtyCount > 0 {
-                                Text("\(state.editorDirtyCount)")
-                                    .font(.system(size: 11, weight: .bold))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 1)
-                                    .background(Theme.warn)
-                                    .foregroundColor(.black)
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        .frame(minWidth: 90)
-                    }
-                    .buttonStyle(AccentButtonStyle())
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .help(settings.t("tipEditorSave"))
-
-                    Button { state.editorCancel() } label: {
-                        Text(settings.t("cancel")).font(.system(size: 14, weight: .medium))
-                            .frame(minWidth: 90)
-                    }
-                    .buttonStyle(BarButtonStyle())
-                    .keyboardShortcut(.cancelAction)
-                    .help(settings.t("tipEditorCancel"))
-                }
-
-                HStack {
-                    Button { state.editorStep(-1) } label: {
-                        Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold))
-                            .frame(width: 30, height: 24)
-                    }
-                    .buttonStyle(BarButtonStyle())
-                    .keyboardShortcut(.leftArrow, modifiers: .command)
-                    .help(settings.t("tipPrev"))
-
-                    Spacer()
-
-                    Button { state.editorStep(1) } label: {
-                        Image(systemName: "chevron.right").font(.system(size: 20, weight: .semibold))
-                            .frame(width: 30, height: 24)
-                    }
-                    .buttonStyle(BarButtonStyle())
-                    .keyboardShortcut(.rightArrow, modifiers: .command)
-                    .help(settings.t("tipNext"))
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
         }
         .task(id: item.id) { await loadPreview(item) }
+    }
+
+    /// Верхняя панель: слева тип файла, имя и счётчик; справа листалка, «Сохранить» и «Назад»
+    private func topBar(_ item: MediaItem) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: item.kind == .video ? "video" : "photo")
+                .font(.system(size: 14))
+                .foregroundColor(theme.secondary)
+                .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
+            Text(item.url.lastPathComponent)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            // Счётчик: «2 файл из 50» синим цветом в рамке
+            Text(settings.t("editorCounter", state.editorIndex + 1, state.editorItems.count))
+                .font(.system(size: 13, weight: .bold).monospacedDigit())
+                .foregroundColor(Theme.blue)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+                .background(Theme.blue.opacity(0.14))
+                .overlay(Capsule().stroke(Theme.blue.opacity(0.55), lineWidth: 1))
+                .clipShape(Capsule())
+                .fixedSize()
+
+            Spacer(minLength: 12)
+
+            // Листалка  <  |  >  (по кругу)
+            HStack(spacing: 0) {
+                Button { state.editorStep(-1) } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 38, height: 30)
+                }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+                .help(settings.t("tipPrev"))
+
+                Rectangle().fill(theme.border).frame(width: 1, height: 20)
+
+                Button { state.editorStep(1) } label: {
+                    Image(systemName: "chevron.right").font(.system(size: 16, weight: .semibold))
+                        .frame(width: 38, height: 30)
+                }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+                .help(settings.t("tipNext"))
+            }
+            .buttonStyle(.plain)
+            .foregroundColor(theme.text)
+            .background(theme.field)
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+
+            // Сохранить (с индикатором несохранённых изменений)
+            Button { state.editorSave() } label: {
+                HStack(spacing: 8) {
+                    Text(settings.t("save")).font(.system(size: 14, weight: .semibold))
+                    if state.editorDirtyCount > 0 {
+                        Text("\(state.editorDirtyCount)")
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Theme.warn)
+                            .foregroundColor(.black)
+                            .clipShape(Capsule())
+                    }
+                }
+                .frame(height: 20)
+            }
+            .buttonStyle(AccentButtonStyle())
+            .keyboardShortcut(.return, modifiers: .command)
+            .help(settings.t("tipEditorSave"))
+
+            // Назад в основное окно (выделена рамкой)
+            Button { state.editorCancel() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.uturn.backward").font(.system(size: 13, weight: .bold))
+                    Text(settings.t("back")).font(.system(size: 14, weight: .bold))
+                }
+                .frame(height: 20)
+            }
+            .buttonStyle(BackButtonStyle())
+            .keyboardShortcut(.cancelAction)
+            .help(settings.t("tipBack"))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 9)
+        .background(theme.headerColor)
     }
 
     private func loadPreview(_ item: MediaItem) async {
@@ -373,5 +377,19 @@ struct AccentButtonStyle: ButtonStyle {
             .foregroundColor(.white)
             .clipShape(RoundedRectangle(cornerRadius: 7))
             .opacity(isEnabled ? 1 : 0.4)
+    }
+}
+
+struct BackButtonStyle: ButtonStyle {
+    @Environment(\.theme) var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .foregroundColor(theme.accent)
+            .background(theme.accent.opacity(configuration.isPressed ? 0.30 : 0.12))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.accent, lineWidth: 1.5))
+            .clipShape(RoundedRectangle(cornerRadius: 7))
     }
 }
