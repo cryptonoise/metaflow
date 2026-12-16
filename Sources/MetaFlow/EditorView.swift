@@ -137,8 +137,9 @@ struct EditorView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 9)
-        .background(theme.headerColor)
-        .background(.regularMaterial)
+        .liquidGlass(cornerRadius: Metrics.rPanel, tint: 0.38)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
     }
 
     private func loadPreview(_ item: MediaItem) async {
@@ -236,10 +237,7 @@ struct ZoomableImageView: View {
             }
         }
         .padding(6)
-        .background(theme.sidebar.opacity(0.80))
-        .background(.regularMaterial)
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
+        .liquidGlass(cornerRadius: Metrics.rSmallCard, tint: 0.40)
         .padding(14)
     }
 
@@ -361,15 +359,12 @@ struct EditorFields: View {
                 state.setDescription($0, for: item)
             }
 
-            // Подпись «Ключевые слова» слева, вертикально (снизу вверх)
-            HStack(alignment: .top, spacing: 8) {
-                VerticalFieldHeader(title: settings.t("keywords"), count: kwCount,
-                                    limit: settings.limitKeywords, color: kwColor,
-                                    hasValue: kwCount > 0) {
-                    state.clearField(.keywords, of: item)
-                }
-                KeywordsEditor(item: item)
+            FieldHeader(title: settings.t("keywords"), count: kwCount,
+                        limit: settings.limitKeywords, color: kwColor,
+                        hasValue: kwCount > 0) {
+                state.clearField(.keywords, of: item)
             }
+            KeywordsEditor(item: item)
         }
     }
 }

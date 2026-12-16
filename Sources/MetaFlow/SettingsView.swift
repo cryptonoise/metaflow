@@ -6,7 +6,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             AppearanceTab()
-                .frame(height: 560)
+                .frame(height: 440)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
                 .frame(height: 150)
@@ -46,32 +46,30 @@ struct AppearanceTab: View {
                 .padding(.vertical, 4)
             }
 
-            Section(settings.t("settingsThumb")) {
-                HStack {
-                    Image(systemName: "photo").font(.system(size: 10))
-                    Slider(value: $settings.thumbSize, in: 100...320, step: 20)
-                    Image(systemName: "photo").font(.system(size: 18))
-                    Text("\(Int(settings.thumbSize)) px")
-                        .monospacedDigit()
-                        .frame(width: 60, alignment: .trailing)
+            Section {
+                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 12) {
+                    GridRow {
+                        Image(systemName: "photo")
+                            .frame(width: 20)
+                        Text(settings.t("settingsThumb"))
+                            .fixedSize()
+                        Slider(value: $settings.thumbSize, in: 100...320, step: 20)
+                        Text("\(Int(settings.thumbSize)) px")
+                            .monospacedDigit()
+                            .frame(width: 60, alignment: .trailing)
+                    }
+                    GridRow {
+                        Image(systemName: "textformat.size")
+                            .frame(width: 20)
+                        Text(settings.t("settingsKeywordSize"))
+                            .fixedSize()
+                        Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
+                        Text("\(Int((settings.keywordScale * 100).rounded()))%")
+                            .monospacedDigit()
+                            .frame(width: 60, alignment: .trailing)
+                    }
                 }
-                Text(settings.t("settingsThumbHint"))
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
-            }
-
-            Section(settings.t("settingsKeywordSize")) {
-                HStack {
-                    Text("A").font(.system(size: 10))
-                    Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
-                    Text("A").font(.system(size: 18))
-                    Text("\(Int((settings.keywordScale * 100).rounded()))%")
-                        .monospacedDigit()
-                        .frame(width: 60, alignment: .trailing)
-                }
-                Text(settings.t("settingsKeywordHint"))
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
+                .padding(.vertical, 2)
             }
         }
         .formStyle(.grouped)

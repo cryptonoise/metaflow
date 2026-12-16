@@ -9,32 +9,30 @@ struct SlidingDotsIndicator: View {
 
     private let dot: CGFloat = 7          // размер точки
     private let gap: CGFloat = 7          // расстояние между точками
-    private let travel: CGFloat = 44      // на сколько точки смещаются за один цикл
+    private let track: CGFloat = 64       // ширина окна между скобками
     private let cycle: Double = 1.1       // полный цикл, секунд
 
     private var groupWidth: CGFloat { dot * 3 + gap * 2 }
 
     var body: some View {
         let k = scale
-        HStack(spacing: 8 * k) {
+        HStack(spacing: 6 * k) {
             bracket("[", k)
             ZStack(alignment: .leading) {
-                Color.clear.frame(width: (groupWidth + travel) * k, height: dot * k)
                 if reduceMotion {
-                    dots(k).offset(x: travel * k / 2)
+                    // Без движения: три точки стоят посередине
+                    dots(k).offset(x: (track - groupWidth) * k / 2)
                 } else {
                     TimelineView(.animation) { context in
                         let t = context.date.timeIntervalSinceReferenceDate
-                        let phase = t.truncatingRemainder(dividingBy: cycle) / cycle     // 0…1
-                        let eased = phase < 0.5 ? 2 * phase * phase : 1 - pow(-2 * phase + 2, 2) / 2
-                        // на краях точки плавно появляются и исчезают, чтобы возврат к началу не «прыгал»
-                        let edge = min(1, min(phase, 1 - phase) / 0.14)
-                        dots(k)
-                            .offset(x: travel * k * CGFloat(eased))
-                            .opacity(edge)
+                        let phase = CGFloat(t.truncatingRemainder(dividingBy: cycle) / cycle)   // 0…1
+                        // Точки появляются из левой скобки и целиком уходят в правую; затем всё повторяется
+                        dots(k).offset(x: (-groupWidth + (track + groupWidth) * phase) * k)
                     }
                 }
             }
+            .frame(width: track * k, height: dot * k, alignment: .leading)
+            .clipped()
             bracket("]", k)
         }
         .accessibilityHidden(true)
@@ -79,12 +77,8 @@ struct BusyOverlay: View {
             }
             .padding(.horizontal, 44)
             .padding(.vertical, 30)
-            .background(theme.window.opacity(0.90))
-            .background(.regularMaterial)
             .foregroundColor(theme.text)
-            .clipShape(RoundedRectangle(cornerRadius: Metrics.rPanel + 2))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.rPanel + 2).stroke(theme.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.28), radius: 18, x: 0, y: 8)
+            .liquidGlass(cornerRadius: Metrics.rPanel + 2, tint: 0.45)
         }
         .transition(.opacity)
     }

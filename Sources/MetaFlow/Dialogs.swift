@@ -32,7 +32,7 @@ struct ModalLayer<Content: View>: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
-                .background(theme.sidebar.opacity(0.7))
+                .background(theme.sidebar.opacity(0.25))
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -47,13 +47,8 @@ struct ModalLayer<Content: View>: View {
 
                 content
             }
-            .background(theme.window.opacity(0.90))
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: Metrics.rPanel))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.rPanel).stroke(theme.border, lineWidth: 1))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.rPanel).inset(by: 1)
-                .stroke(Color.white.opacity(theme.isDark ? 0.06 : 0.35), lineWidth: 1))
-            .shadow(color: .black.opacity(0.22), radius: 16, x: 0, y: 6)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rPanel, style: .continuous))
+            .liquidGlass(cornerRadius: Metrics.rPanel, tint: 0.45)
             .fixedSize()          // окно по размеру содержимого, а не во всю ширину
             .offset(offset)
         }
@@ -249,11 +244,6 @@ struct AppendView: View {
                 }
                 Spacer()
             }
-
-            Text(settings.t("appendHint"))
-                .font(.system(size: 13))
-                .foregroundColor(theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(settings.t("title")).font(.system(size: 14, weight: .semibold))

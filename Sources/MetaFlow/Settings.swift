@@ -156,8 +156,21 @@ final class AppSettings: ObservableObject {
         limitTitle = max(1, (d.object(forKey: "limitTitle") as? Int) ?? Limits.defaultTitle)
         limitDescription = max(1, (d.object(forKey: "limitDescription") as? Int) ?? Limits.defaultDescription)
         limitKeywords = max(1, (d.object(forKey: "limitKeywords") as? Int) ?? Limits.defaultKeywords)
-        toolbarLayout = Self.loadLayout("toolbarLayout") ?? ToolbarEntry.defaultToolbar()
-        quickLayout = Self.loadLayout("quickLayout") ?? ToolbarEntry.defaultQuick()
+        var tb = Self.loadLayout("toolbarLayout") ?? ToolbarEntry.defaultToolbar()
+        var qk = Self.loadLayout("quickLayout") ?? ToolbarEntry.defaultQuick()
+        // Однократно: кнопка «Вид» переезжает с быстрой панели на панель инструментов
+        if !d.bool(forKey: "viewMovedToToolbar") {
+            if let i = qk.firstIndex(where: { $0.kind == .view }), !tb.contains(where: { $0.kind == .view }) {
+                let entry = qk.remove(at: i)
+                let at = tb.firstIndex(where: { $0.kind == .flexibleSpace }) ?? tb.count
+                tb.insert(entry, at: at)
+                Self.saveLayout(tb, key: "toolbarLayout")
+                Self.saveLayout(qk, key: "quickLayout")
+            }
+            d.set(true, forKey: "viewMovedToToolbar")
+        }
+        toolbarLayout = tb
+        quickLayout = qk
         labelPosition = LabelPosition(rawValue: d.string(forKey: "labelPosition") ?? "") ?? .right
         keywordScale = min(1.6, max(0.8, (d.object(forKey: "keywordScale") as? Double) ?? 1.0))
     }
@@ -215,6 +228,12 @@ final class AppSettings: ObservableObject {
     func removeEntry(_ id: UUID) {
         toolbarLayout.removeAll { $0.id == id }
         quickLayout.removeAll { $0.id == id }
+    }
+
+    /// Показывает подписи сразу у всех кнопок обеих панелей или скрывает их
+    func setAllLabels(_ show: Bool) {
+        toolbarLayout = toolbarLayout.map { var e = $0; if e.kind.supportsLabel { e.showLabel = show }; return e }
+        quickLayout = quickLayout.map { var e = $0; if e.kind.supportsLabel { e.showLabel = show }; return e }
     }
 
     func toggleLabel(_ id: UUID) {
@@ -488,8 +507,8 @@ enum Loc {
         "tipZoomReset": ("Сбросить масштаб", "Reset zoom"),
         "kindPhoto": ("Фото", "Photo"),
         "kindVideo": ("Видео", "Video"),
-        "viewAll": ("Все", "All"),
-        "viewNested": ("По содержимому", "By content"),
+        "viewAll": ("Все папки и файлы", "All Folders and Files"),
+        "viewNested": ("Выбранная папка", "Selected Folder"),
         "tipViewMode": ("Все: в рабочей области файлы из всех добавленных папок. По содержимому: только файлы активной папки", "All: the workspace shows files from all added folders. By content: only files of the active folder"),
         "limitAlertTitle": ("Превышены лимиты", "Limits exceeded"),
         "limitAlertText": ("Файлов с превышенными лимитами: %d. Сохранить их всё равно?", "Files over the limits: %d. Save them anyway?"),
@@ -507,6 +526,18 @@ enum Loc {
         "settingsThumbHint": ("Чем меньше превью, тем быстрее работает программа и прокручивается список.",
                               "Smaller thumbnails make the app and scrolling faster."),
         "viewMenu": ("Вид", "View"),
+        "ctxCopy": ("Копировать поля", "Copy Fields"),
+        "ctxPaste": ("Вставить поля", "Paste Fields"),
+        "ctxEdit": ("Редактировать", "Edit"),
+        "ctxAllMeta": ("Показать все метаданные", "Show All Metadata"),
+        "mdFieldName": ("Название поля", "Field"),
+        "mdValue": ("Метаданные", "Metadata"),
+        "mdClose": ("Закрыть", "Close"),
+        "mdLoading": ("Чтение метаданных…", "Reading metadata…"),
+        "mdEmpty": ("Метаданных не найдено", "No metadata found"),
+        "mdGroup": ("Группа", "Group"),
+        "labelsShowAll": ("Показать подписи", "Show Labels"),
+        "labelsHideAll": ("Скрыть подписи", "Hide Labels"),
         "customize": ("Настроить…", "Customize…"),
         "showLabel": ("Показать подпись", "Show Label"),
         "toolbarEditorTitle": ("Настройка панелей", "Customize Toolbars"),

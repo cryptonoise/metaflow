@@ -97,6 +97,7 @@ struct ToolbarEntry: Identifiable, Codable, Equatable {
          ToolbarEntry(kind: .importCSV),
          ToolbarEntry(kind: .exportCSV),
          ToolbarEntry(kind: .clearMeta),
+         ToolbarEntry(kind: .view, showLabel: true),
          ToolbarEntry(kind: .flexibleSpace),
          ToolbarEntry(kind: .undo),
          ToolbarEntry(kind: .redo),
@@ -104,8 +105,7 @@ struct ToolbarEntry: Identifiable, Codable, Equatable {
     }
 
     static func defaultQuick() -> [ToolbarEntry] {
-        [ToolbarEntry(kind: .search),
-         ToolbarEntry(kind: .view, showLabel: true)]
+        [ToolbarEntry(kind: .search)]
     }
 }
 
@@ -290,8 +290,8 @@ struct ToolbarBarView: View {
             }
         }
         .contentShape(Rectangle())
-        .contextMenu {
-            Button(settings.t("customize")) { state.showToolbarEditor = true }
+        .appContextMenu(active: !state.menusBlocked) {
+            [.item(settings.t("customize"), icon: "slider.horizontal.3") { state.showToolbarEditor = true }]
         }
         .onDrop(of: [.plainText],
                 delegate: BarDropDelegate(bar: bar, entries: entries, frames: frames,
@@ -368,18 +368,19 @@ struct ToolbarItemView: View {
                 liveBody
             }
         }
-        .contextMenu {
-            if entry.kind.supportsLabel {
-                Button { settings.toggleLabel(entry.id) } label: {
-                    if entry.showLabel {
-                        Label(settings.t("showLabel"), systemImage: "checkmark")
-                    } else {
-                        Text(settings.t("showLabel"))
-                    }
-                }
-            }
-            Button(settings.t("customize")) { state.showToolbarEditor = true }
+        // Меню работает и у недоступных (серых) кнопок: оно не зависит от состояния кнопки
+        .appContextMenu(active: !state.menusBlocked) { itemMenu }
+    }
+
+    private var itemMenu: [MenuEntry] {
+        var e: [MenuEntry] = []
+        if entry.kind.supportsLabel {
+            e.append(.item(settings.t("showLabel"), icon: "tag", checked: entry.showLabel) {
+                settings.toggleLabel(entry.id)
+            })
         }
+        e.append(.item(settings.t("customize"), icon: "slider.horizontal.3") { state.showToolbarEditor = true })
+        return e
     }
 
     // Обычный режим: элементы работают
@@ -489,27 +490,24 @@ struct ViewMenuButton: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
 
+    @State private var anchor = MenuAnchorBox()
+
     var body: some View {
-        Menu {
-            Picker("", selection: $state.viewAll) {
-                Text(settings.t("viewAll")).tag(true)
-                Text(settings.t("viewNested")).tag(false)
-            }
-            .pickerStyle(.inline)
-            .labelsHidden()
+        Button {
+            guard let v = anchor.view else { return }
+            popUpMenu([
+                .item(settings.t("viewAll"), icon: "square.grid.2x2", checked: state.viewAll) { state.viewAll = true },
+                .item(settings.t("viewNested"), icon: "folder", checked: !state.viewAll) { state.viewAll = false },
+            ], below: v)
         } label: {
-            HStack(spacing: 6) {
-                ToolbarLabel(kind: .view,
-                             title: settings.t("tbView"),
-                             show: entry.showLabel,
-                             position: settings.labelPosition)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
-            }
-            .modifier(BarButtonLook(compact: compact))
+            ToolbarLabel(kind: .view,
+                         title: settings.t("tbView"),
+                         show: entry.showLabel,
+                         position: settings.labelPosition)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(BarButtonStyle(compact: compact))
         .fixedSize()
+        .background(MenuAnchor(box: anchor))
         .help(settings.t("tipViewMode"))
     }
 }
@@ -600,14 +598,12 @@ struct ToolbarEditorStrip: View {
     @Environment(\.theme) var theme
 
     var body: some View {
-        VStack(spacing: 0) {
-            ToolbarEditorView()
-            Divider().overlay(theme.border.opacity(0.6))
-        }
-        .background(theme.sidebar.opacity(0.78))
-        .background(.regularMaterial)
-        .foregroundColor(theme.text)
-        .tint(theme.accent)
+        ToolbarEditorView()
+            .liquidGlass(cornerRadius: Metrics.rPanel, tint: 0.38)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .foregroundColor(theme.text)
+            .tint(theme.accent)
     }
 }
 
@@ -700,6 +696,19 @@ struct ToolbarEditorView: View {
                         .pickerStyle(.radioGroup)
                         .horizontalRadioGroupLayout()
                         .labelsHidden()
+
+                        // Подписи у всех кнопок сразу: показать или скрыть
+                        HStack(spacing: 8) {
+                            Button { settings.setAllLabels(true) } label: {
+                                Label(settings.t("labelsShowAll"), systemImage: "eye")
+                            }
+                            Button { settings.setAllLabels(false) } label: {
+                                Label(settings.t("labelsHideAll"), systemImage: "eye.slash")
+                            }
+                        }
+                        .buttonStyle(BarButtonStyle(compact: true))
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.top, 2)
                     }
 
                     HStack(spacing: 8) {

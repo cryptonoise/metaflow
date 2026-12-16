@@ -37,6 +37,8 @@ struct ClosedFolderSnapshot {
     let index: Int
     let items: [MediaItem]?
     let loadError: String?
+    /// Файлы вложенных папок (до двух уровней), чтобы вернуть дерево целиком
+    var descendantItems: [String: [MediaItem]] = [:]
 }
 
 struct ScrollRequest: Equatable {
@@ -82,6 +84,12 @@ final class AppState: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     /// Внутренний буфер обмена метаданных (заголовок, описание, ключевые слова)
     @Published var metaClipboard: MetaValues?
+    /// Файл, для которого открыто окно «Показать все метаданные»
+    @Published var metadataItem: MediaItem?
+    /// Вложенные папки: путь папки → её подпапки (до двух уровней от корня)
+    @Published private(set) var subfolders: [String: [FolderRef]] = [:] { didSet { refreshVisible() } }
+    /// Свёрнутые в дереве папки (по умолчанию дерево развёрнуто)
+    @Published var collapsedFolders: Set<String> = []
     @Published var showFindReplace = false
     @Published var showAppend = false
 
@@ -132,16 +140,72 @@ final class AppState: ObservableObject {
     /// Пока не nil, правки собираются в одно действие отмены
     private var groupEntries: [UndoEntry]?
 
+    /// Файлы выбранной папки вместе с файлами её вложенных папок
     var currentItems: [MediaItem] {
         guard let s = selected else { return [] }
-        return itemsByFolder[s.path] ?? []
+        return treeItems(s)
     }
 
-    /// Все загруженные файлы в порядке сайдбара: избранные папки, затем остальные
+    /// Все загруженные файлы в порядке сайдбара: избранные папки, затем остальные (с вложенными папками)
     var allLoadedItems: [MediaItem] {
         var seen = Set<String>()
-        let keys = (settings.favorites + openFolders.map { $0.path }).filter { seen.insert($0).inserted }
+        let roots = (settings.favorites + openFolders.map { $0.path }).filter { seen.insert($0).inserted }
+        var seenKeys = Set<String>()
+        var keys: [String] = []
+        for p in roots {
+            for r in treeRefs(FolderRef(path: p)) where seenKeys.insert(r.path).inserted { keys.append(r.path) }
+        }
         return keys.flatMap { itemsByFolder[$0] ?? [] }
+    }
+
+    // MARK: - Вложенные папки (до двух уровней)
+
+    func children(of ref: FolderRef) -> [FolderRef] { subfolders[ref.path] ?? [] }
+
+    /// Папка и все вложенные в порядке дерева
+    func treeRefs(_ ref: FolderRef) -> [FolderRef] {
+        var result = [ref]
+        for c in children(of: ref) {
+            result.append(c)
+            result.append(contentsOf: children(of: c))
+        }
+        return result
+    }
+
+    func treeItems(_ ref: FolderRef) -> [MediaItem] {
+        var seen = Set<String>()
+        return treeRefs(ref).filter { seen.insert($0.path).inserted }.flatMap { itemsByFolder[$0.path] ?? [] }
+    }
+
+    func isRootFolder(_ ref: FolderRef) -> Bool {
+        !ref.isLooseFiles && (openFolders.contains(ref) || settings.favorites.contains(ref.path))
+    }
+
+    nonisolated static func listSubfolders(in folder: URL) -> [URL] {
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isPackageKey]
+        let urls = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+        return urls
+            .filter { u in
+                let v = try? u.resourceValues(forKeys: Set(keys))
+                return v?.isDirectory == true && v?.isPackage != true
+            }
+            .map { $0.standardizedFileURL }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    /// Находит вложенные папки двух уровней; при `loadFiles` ещё и подгружает их файлы
+    func scanTree(_ ref: FolderRef, loadFiles: Bool) {
+        guard !ref.isLooseFiles else { return }
+        var map = subfolders
+        let level1 = Self.listSubfolders(in: ref.url).map { FolderRef(url: $0) }
+        map[ref.path] = level1
+        for c in level1 { map[c.path] = Self.listSubfolders(in: c.url).map { FolderRef(url: $0) } }
+        if map != subfolders { subfolders = map }
+        guard loadFiles else { return }
+        for r in treeRefs(ref).dropFirst() where itemsByFolder[r.path] == nil && !loading.contains(r.path) {
+            load(r)
+        }
     }
 
     /// Файлы выбранного режима «Вид» до поиска
@@ -342,6 +406,7 @@ final class AppState: ObservableObject {
     func select(_ ref: FolderRef) {
         if selected != ref && !viewAll { selectedIDs.removeAll() }
         selected = ref
+        if isRootFolder(ref) { scanTree(ref, loadFiles: true) }
         if itemsByFolder[ref.path] == nil && !loading.contains(ref.path) {
             load(ref)
         } else if viewAll, let first = itemsByFolder[ref.path]?.first {
@@ -351,6 +416,7 @@ final class AppState: ObservableObject {
 
     func reload(_ ref: FolderRef) {
         loadErrors[ref.path] = nil
+        if isRootFolder(ref) { scanTree(ref, loadFiles: false) }
         if !loading.contains(ref.path) { load(ref) }
     }
 
@@ -373,6 +439,7 @@ final class AppState: ObservableObject {
                     }
                 }
                 itemsByFolder[ref.path] = items
+                ThumbnailLoader.shared.precache(items, width: Int(settings.thumbSize))   // превью заранее, в фоне
                 if viewAll, selected == ref, let first = items.first {
                     scrollRequest = ScrollRequest(id: first.id)
                 }
@@ -395,7 +462,7 @@ final class AppState: ObservableObject {
     }
 
     func closeFolder(_ ref: FolderRef) {
-        let dirty = (itemsByFolder[ref.path] ?? []).filter { $0.isModified }
+        let dirty = treeItems(ref).filter { $0.isModified }
         if !dirty.isEmpty {
             switch askUnsaved(count: dirty.count) {
             case .cancel: return
@@ -403,7 +470,7 @@ final class AppState: ObservableObject {
                 Task {
                     await saveAll()
                     // если сохранение не прошло (например, превышены лимиты), папку не закрываем
-                    if (itemsByFolder[ref.path] ?? []).allSatisfy({ !$0.isModified }) { finishClose(ref) }
+                    if treeItems(ref).allSatisfy({ !$0.isModified }) { finishClose(ref) }
                 }
                 return
             case .discard: break
@@ -414,12 +481,23 @@ final class AppState: ObservableObject {
 
     private func finishClose(_ ref: FolderRef) {
         registerClosed(ref, wasFavorite: false)
+        let tree = treeRefs(ref)
         openFolders.removeAll { $0 == ref }
-        let ids = Set((itemsByFolder[ref.path] ?? []).map { $0.id })
+        // вложенные папки убираем вместе с корневой, если они не открыты отдельно
+        let otherRoots = Set(settings.favorites + openFolders.map { $0.path })
+        let removable = tree.filter { $0 == ref || !otherRoots.contains($0.path) }
+        var ids = Set<UUID>()
+        for r in removable {
+            ids.formUnion((itemsByFolder[r.path] ?? []).map { $0.id })
+        }
         purgeUndo(ids: ids)
-        itemsByFolder[ref.path] = nil
-        loadErrors[ref.path] = nil
-        if selected == ref {
+        for r in removable {
+            itemsByFolder[r.path] = nil
+            loadErrors[r.path] = nil
+            if r != ref { subfolders[r.path] = nil }
+        }
+        subfolders[ref.path] = nil
+        if let s = selected, tree.contains(s) {
             selected = openFolders.last
             selectedIDs.removeAll()
         }
@@ -447,9 +525,13 @@ final class AppState: ObservableObject {
         let index = wasFavorite
             ? (settings.favorites.firstIndex(of: ref.path) ?? settings.favorites.count)
             : (openFolders.firstIndex(of: ref) ?? openFolders.count)
-        closedSnapshot = ClosedFolderSnapshot(ref: ref, wasFavorite: wasFavorite, index: index,
-                                              items: itemsByFolder[ref.path],
-                                              loadError: loadErrors[ref.path])
+        var snapshot = ClosedFolderSnapshot(ref: ref, wasFavorite: wasFavorite, index: index,
+                                            items: itemsByFolder[ref.path],
+                                            loadError: loadErrors[ref.path])
+        for r in treeRefs(ref).dropFirst() {
+            if let items = itemsByFolder[r.path] { snapshot.descendantItems[r.path] = items }
+        }
+        closedSnapshot = snapshot
         closedNotice = ClosedFolderNotice(name: ref.name, seconds: 10)
         closedTimer = Task { [weak self] in
             for _ in 0..<10 {
@@ -484,6 +566,9 @@ final class AppState: ObservableObject {
         } else {
             if !openFolders.contains(snap.ref) {
                 openFolders.insert(snap.ref, at: min(snap.index, openFolders.count))
+            }
+            for (path, items) in snap.descendantItems where itemsByFolder[path] == nil {
+                itemsByFolder[path] = items
             }
             if let items = snap.items {
                 itemsByFolder[snap.ref.path] = items

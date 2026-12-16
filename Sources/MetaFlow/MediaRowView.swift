@@ -50,15 +50,13 @@ struct MediaRowView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
 
-                // Ключевые слова — во всю ширину карточки; подпись стоит слева вертикально (снизу вверх)
-                HStack(alignment: .top, spacing: 8) {
-                    VerticalFieldHeader(title: settings.t("keywords"), count: kwCount,
-                                        limit: settings.limitKeywords, color: kwColor,
-                                        hasValue: kwCount > 0) {
-                        state.clearField(.keywords, of: item)
-                    }
-                    KeywordsEditor(item: item)
+                // Ключевые слова — во всю ширину карточки
+                FieldHeader(title: settings.t("keywords"), count: kwCount,
+                            limit: settings.limitKeywords, color: kwColor,
+                            hasValue: kwCount > 0) {
+                    state.clearField(.keywords, of: item)
                 }
+                KeywordsEditor(item: item)
 
                 if let e = item.saveError {
                     Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
@@ -90,30 +88,29 @@ struct MediaRowView: View {
             }
         }
         .contentShape(Rectangle())
-        .contextMenu {
-            Button { state.openEditor(item) } label: {
-                Label(settings.t("openEditor"), systemImage: "arrow.up.left.and.arrow.down.right")
-            }
-            Button {
+        .appContextMenu(active: !state.menusBlocked) { cardMenu }
+    }
+
+    /// Меню карточки: поля, редактор, все метаданные, проводник
+    private var cardMenu: [MenuEntry] {
+        var e: [MenuEntry] = [
+            .item(settings.t("ctxCopy"), icon: "doc.on.doc") { state.copyMetadata(item) },
+            .item(settings.t("ctxPaste"), icon: "doc.on.clipboard", enabled: state.metaClipboard != nil) {
+                state.pasteMetadata(onto: item)
+            },
+            .separator,
+            .item(settings.t("ctxEdit"), icon: "square.and.pencil") { state.openEditor(item) },
+            .item(settings.t("ctxAllMeta"), icon: "list.bullet.rectangle") { state.metadataItem = item },
+            .separator,
+            .item(settings.t("showInFinderMenu"), icon: "folder") {
                 NSWorkspace.shared.activateFileViewerSelecting([item.url])
-            } label: {
-                Label(settings.t("showInFinderMenu"), systemImage: "folder")
-            }
-            Divider()
-            Button { state.copyMetadata(item) } label: {
-                Label(settings.t("copyMeta"), systemImage: "doc.on.doc")
-            }
-            Button { state.pasteMetadata(onto: item) } label: {
-                Label(settings.t("pasteMeta"), systemImage: "doc.on.clipboard")
-            }
-            .disabled(state.metaClipboard == nil)
-            if state.selected?.isLooseFiles == true {
-                Divider()
-                Button { state.removeFromList(item) } label: {
-                    Label(settings.t("removeFromList"), systemImage: "minus.circle")
-                }
-            }
+            },
+        ]
+        if state.selected?.isLooseFiles == true {
+            e.append(.separator)
+            e.append(.item(settings.t("removeFromList"), icon: "minus.circle") { state.removeFromList(item) })
         }
+        return e
     }
 
     /// Полоса с именем файла на всю ширину карточки: галочка, имя | папка, кнопка перезаписи
@@ -135,6 +132,7 @@ struct MediaRowView: View {
 
             Text(item.url.lastPathComponent)
                 .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(isSelected ? theme.accent : theme.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
 
@@ -169,8 +167,8 @@ struct MediaRowView: View {
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isSelected ? theme.accent.opacity(theme.isDark ? 0.34 : 0.26) : Color.clear, in: headerShape)
         .background(theme.headerColor, in: headerShape)
-        .background(isSelected ? theme.accent.opacity(theme.isDark ? 0.20 : 0.16) : Color.clear, in: headerShape)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isSelected)
     }
 
@@ -209,55 +207,6 @@ struct FieldHeader: View {
                 .font(.system(size: 12).monospacedDigit())
                 .foregroundColor(theme.secondary)
         }
-    }
-}
-
-/// Размер подписи до поворота (нужен, чтобы повёрнутая подпись занимала правильное место)
-struct VerticalLabelSizeKey: PreferenceKey {
-    static var defaultValue: CGSize = .zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
-}
-
-/// Подпись поля, повёрнутая на 90° (читается снизу вверх): название, кнопка очистки и счётчик
-struct VerticalFieldHeader: View {
-    let title: String
-    let count: Int
-    let limit: Int
-    let color: Color
-    let hasValue: Bool
-    let onClear: () -> Void
-    @EnvironmentObject var settings: AppSettings
-    @Environment(\.theme) var theme
-    @State private var natural: CGSize = .zero
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title).font(.system(size: 12, weight: .semibold))
-            if hasValue {
-                Button(action: onClear) {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 12))
-                }
-                .buttonStyle(.plain)
-                .foregroundColor(theme.secondary)
-                .help(settings.t("clearField"))
-            }
-            Text("\(count)")
-                .font(.system(size: 12, weight: .bold).monospacedDigit())
-                .foregroundColor(color)
-                .padding(.leading, 8)
-            Text("/ \(limit)")
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundColor(theme.secondary)
-        }
-        .fixedSize()
-        .background(
-            GeometryReader { g in
-                Color.clear.preference(key: VerticalLabelSizeKey.self, value: g.size)
-            }
-        )
-        .onPreferenceChange(VerticalLabelSizeKey.self) { natural = $0 }
-        .rotationEffect(.degrees(-90))
-        .frame(width: natural.height, height: natural.width)
     }
 }
 
@@ -497,7 +446,7 @@ struct KeywordsEditor: View {
                 .frame(width: 160 * k, height: 24 * k)
         }
         .padding(8)
-        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
         .onDrop(of: [.plainText], delegate: EndDropDelegate(item: item, state: state))
     }

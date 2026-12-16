@@ -29,7 +29,6 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
-            Divider().overlay(theme.border.opacity(0.5))
             // Редактор панелей: выезжающая полоса под панелью инструментов (не отдельное окно)
             if state.showToolbarEditor {
                 ToolbarEditorStrip()
@@ -77,6 +76,9 @@ struct ContentView: View {
             }
             if let violations = state.limitAlert {
                 ModalLayer(title: settings.t("limitAlertTitle")) { LimitAlertView(entries: violations) }
+            }
+            if let item = state.metadataItem {
+                ModalLayer(title: settings.t("ctxAllMeta")) { MetadataWindowView(item: item) }
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: state.showToolbarEditor)
@@ -172,10 +174,12 @@ struct TopBar: View {
 
     var body: some View {
         ToolbarBarView(bar: .toolbar)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 9)
-            .background(theme.window.opacity(0.78))
-            .background(.regularMaterial)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .liquidGlass(cornerRadius: Metrics.rPanel, tint: 0.34)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
     }
 }
 
@@ -239,7 +243,7 @@ struct SidebarView: View {
             VStack(alignment: .leading, spacing: 6) {
                 header(settings.t("favorites"), tip: settings.t("tipAddFavorite")) { state.chooseFavoriteFolders() }
                 ForEach(settings.favorites, id: \.self) { path in
-                    FolderRow(ref: FolderRef(path: path), isFavorite: true)
+                    FolderTree(ref: FolderRef(path: path), isFavorite: true)
                 }
 
                 // Разделитель между «Избранным» и «Папками»
@@ -251,7 +255,7 @@ struct SidebarView: View {
 
                 header(settings.t("opened"), tip: settings.t("tipAddFolder")) { state.chooseToOpen() }
                 ForEach(state.openFolders) { ref in
-                    FolderRow(ref: ref, isFavorite: false)
+                    FolderTree(ref: ref, isFavorite: false)
                 }
             }
             .padding(10)
@@ -278,15 +282,49 @@ struct SidebarView: View {
     }
 }
 
+/// Корневая папка и её вложенные папки (два уровня) в виде дерева
+struct FolderTree: View {
+    let ref: FolderRef
+    let isFavorite: Bool
+    @EnvironmentObject var state: AppState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FolderRow(ref: ref, isFavorite: isFavorite, depth: 0)
+            if !state.collapsedFolders.contains(ref.path) {
+                ForEach(state.children(of: ref)) { child in
+                    FolderRow(ref: child, isFavorite: false, depth: 1)
+                    if !state.collapsedFolders.contains(child.path) {
+                        ForEach(state.children(of: child)) { grand in
+                            FolderRow(ref: grand, isFavorite: false, depth: 2)
+                        }
+                    }
+                }
+            }
+        }
+        // дерево находится у папок и до их выбора (чтобы была видна стрелка раскрытия)
+        .onAppear { state.scanTree(ref, loadFiles: false) }
+    }
+}
+
 struct FolderRow: View {
     let ref: FolderRef
     let isFavorite: Bool
+    var depth: Int = 0
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
-    private var count: Int? { state.itemsByFolder[ref.path]?.count }
-    private var hasChanges: Bool { state.itemsByFolder[ref.path]?.contains { $0.isModified } ?? false }
+    private var hasChildren: Bool { depth < 2 && !state.children(of: ref).isEmpty }
+    private var expanded: Bool { !state.collapsedFolders.contains(ref.path) }
+    /// У корневой папки считаются файлы всего дерева
+    private var count: Int? {
+        guard state.itemsByFolder[ref.path] != nil else { return nil }
+        return depth == 0 ? state.treeItems(ref).count : state.itemsByFolder[ref.path]?.count
+    }
+    private var hasChanges: Bool {
+        (depth == 0 ? state.treeItems(ref) : (state.itemsByFolder[ref.path] ?? [])).contains { $0.isModified }
+    }
     private var isSelected: Bool { state.selected == ref }
     /// Иконка зависит от содержимого: у видео свои значки
     private var icon: String {
@@ -298,6 +336,7 @@ struct FolderRow: View {
             if onlyVideo { return "film" }
             return mixed ? "rectangle.stack" : "photo.on.rectangle"
         }
+        if depth > 0 { return onlyVideo ? "film" : "folder" }
         if isFavorite { return "star.fill" }
         return onlyVideo ? "film.stack" : "folder.fill"
     }
@@ -311,6 +350,21 @@ struct FolderRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            // стрелка раскрытия вложенных папок
+            if depth < 2 {
+                Button {
+                    if expanded { state.collapsedFolders.insert(ref.path) } else { state.collapsedFolders.remove(ref.path) }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 9, weight: .bold))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .frame(width: 10)
+                        .opacity(hasChildren ? 1 : 0)
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(theme.secondary)
+                .disabled(!hasChildren)
+            }
             Image(systemName: icon)
                 .foregroundColor(theme.accent)
                 .frame(width: 18)
@@ -327,17 +381,19 @@ struct FolderRow: View {
             if let c = count {
                 Text("\(c)").font(.system(size: 12)).foregroundColor(theme.secondary)
             }
-            Button {
-                if isFavorite { state.removeFavorite(ref) } else { state.closeFolder(ref) }
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+            if depth == 0 {
+                Button {
+                    if isFavorite { state.removeFavorite(ref) } else { state.closeFolder(ref) }
+                } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(theme.secondary)
+                .help(isFavorite ? settings.t("removeFromFavorites") : settings.t("closeFolder"))
             }
-            .buttonStyle(.plain)
-            .foregroundColor(theme.secondary)
-            .help(isFavorite ? settings.t("removeFromFavorites") : settings.t("closeFolder"))
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.vertical, depth == 0 ? 9 : 7)
         .background(isSelected ? theme.accent.opacity(0.28) : theme.field.opacity(0.6))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
         .overlay(
@@ -347,28 +403,27 @@ struct FolderRow: View {
         .contentShape(Rectangle())
         .onTapGesture { state.select(ref) }
         .help(ref.isLooseFiles ? ref.realPath + " · " + settings.t("looseFilesTip") : ref.path)
-        .contextMenu {
+        .padding(.leading, CGFloat(depth) * 18)
+        .appContextMenu(active: !state.menusBlocked) { folderMenu }
+    }
+
+    private var folderMenu: [MenuEntry] {
+        var e: [MenuEntry] = []
+        if depth == 0 {
             if isFavorite {
-                Button { state.removeFavorite(ref) } label: {
-                    Label(settings.t("removeFromFavorites"), systemImage: "star.slash")
-                }
+                e.append(.item(settings.t("removeFromFavorites"), icon: "star.slash") { state.removeFavorite(ref) })
             } else {
                 if !ref.isLooseFiles {
-                    Button { state.addFavorite(ref.url) } label: {
-                        Label(settings.t("addToFavorites"), systemImage: "star")
-                    }
+                    e.append(.item(settings.t("addToFavorites"), icon: "star") { state.addFavorite(ref.url) })
                 }
-                Button { state.closeFolder(ref) } label: {
-                    Label(settings.t("closeFolder"), systemImage: "xmark.circle")
-                }
+                e.append(.item(settings.t("closeFolder"), icon: "xmark.circle") { state.closeFolder(ref) })
             }
-            Divider()
-            Button {
-                NSWorkspace.shared.activateFileViewerSelecting([ref.url])
-            } label: {
-                Label(settings.t("showInFinder"), systemImage: "folder")
-            }
+            e.append(.separator)
         }
+        e.append(.item(settings.t("showInFinder"), icon: "folder") {
+            NSWorkspace.shared.activateFileViewerSelecting([ref.url])
+        })
+        return e
     }
 }
 
@@ -494,8 +549,7 @@ struct QuickToolbar: View {
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
         // Панель по краям совпадает с карточками и так же закруглена
-        .background(RoundedRectangle(cornerRadius: Metrics.rCard).fill(theme.sidebar.opacity(0.75)))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rCard).stroke(theme.border.opacity(0.6), lineWidth: 1))
+        .liquidGlass(cornerRadius: Metrics.rCard, tint: 0.40)
         .padding(.horizontal, Metrics.listPadding)
         .padding(.top, 10)
         .padding(.bottom, 2)

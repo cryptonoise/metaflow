@@ -9,6 +9,14 @@ struct WriteJob {
     var clearFirst = false
 }
 
+/// Одно поле из полного списка метаданных файла
+struct MetaRow: Identifiable {
+    let id = UUID()
+    let group: String
+    let name: String
+    let value: String
+}
+
 enum ExifToolError: LocalizedError {
     case missing
     case failed(String)
@@ -223,6 +231,37 @@ enum ExifToolService {
                 }
             }
             return result
+        }.value
+    }
+
+    /// Полные метаданные файла (аналог команды `exiftool файл`), в порядке вывода ExifTool
+    static func readAll(url: URL) async throws -> [MetaRow] {
+        try await Task.detached(priority: .userInitiated) { () throws -> [MetaRow] in
+            let lines = ["-a", "-G1", "-s", "-t", "-u",
+                         "-charset", "filename=utf8", "-charset", "iptc=utf8",
+                         "-charset", "exif=utf8", "-charset", "quicktime=utf8",
+                         "-api", "LargeFileSupport=1", url.path]
+            let (data, stderr) = try runSync(lines)
+            let text = String(decoding: data, as: UTF8.self)
+            var rows: [MetaRow] = []
+            for sub in text.split(separator: "\n", omittingEmptySubsequences: true) {
+                let line = String(sub)
+                let parts = line.components(separatedBy: "\t")
+                if parts.count >= 3 {
+                    var group = parts[0]
+                    if group.hasPrefix("[") && group.hasSuffix("]") { group = String(group.dropFirst().dropLast()) }
+                    rows.append(MetaRow(group: group, name: parts[1],
+                                        value: parts[2...].joined(separator: "\t")))
+                } else if let last = rows.popLast() {
+                    // продолжение многострочного значения
+                    rows.append(MetaRow(group: last.group, name: last.name, value: last.value + "\n" + line))
+                }
+            }
+            if rows.isEmpty {
+                let msg = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+                throw ExifToolError.failed(msg.isEmpty ? "ExifTool: нет данных" : msg)
+            }
+            return rows
         }.value
     }
 

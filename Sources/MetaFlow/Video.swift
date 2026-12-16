@@ -272,10 +272,8 @@ struct VideoControlBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Color.black.opacity(0.35))
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .background(Color.black.opacity(0.22))
+        .liquidGlass(cornerRadius: Metrics.rSmallCard, tint: 0.10)
         .contentShape(Rectangle())
         .onTapGesture { }   // клик по полосе не должен ставить видео на паузу
     }
@@ -304,19 +302,6 @@ struct VideoSeekBar: View {
                     .frame(width: 13, height: 13)
                     .offset(x: w * CGFloat(fraction) - 6.5)
                     .opacity(active ? 1 : 0)
-
-                // Время под курсором, как на YouTube
-                if let hx = hoverX, model.duration > 0 {
-                    Text(formatClock(Double(min(max(hx / w, 0), 1)) * model.duration))
-                        .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Color.black.opacity(0.8))
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .fixedSize()
-                        .offset(x: min(max(hx - 22, 0), max(w - 46, 0)), y: -28)
-                        .allowsHitTesting(false)
-                }
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
