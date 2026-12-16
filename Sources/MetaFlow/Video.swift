@@ -149,14 +149,36 @@ struct VideoPreviewView: View {
     @StateObject private var model: VideoPlayerModel
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Курсор над видео, над нижней полосой и над самой полосой перемотки отслеживаются отдельно:
+    /// вложенные области наведения «перехватывают» курсор друг у друга, и полоса пряталась под курсором
+    @State private var hoverVideo = false
+    @State private var hoverBar = false
+    @State private var hoverSeek = false
+    @State private var seeking = false
+    @State private var holdVisible = false
+    @State private var hideTask: Task<Void, Never>?
 
     init(url: URL, still: NSImage?) {
         self.still = still
         _model = StateObject(wrappedValue: VideoPlayerModel(url: url))
     }
 
-    private var showBar: Bool { !model.isPlaying || hovering }
+    private var pointerInside: Bool { hoverVideo || hoverBar || hoverSeek || seeking }
+    private var showBar: Bool { !model.isPlaying || pointerInside || holdVisible }
+
+    /// Полоса уходит не сразу, а через полсекунды после того, как курсор её покинул
+    private func pointerChanged() {
+        hideTask?.cancel()
+        if pointerInside {
+            holdVisible = true
+        } else {
+            hideTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 600_000_000)
+                if !Task.isCancelled { holdVisible = false }
+            }
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -193,17 +215,29 @@ struct VideoPreviewView: View {
         .onTapGesture { model.toggle() }
         .onContinuousHover { phase in
             switch phase {
-            case .active: hovering = true
-            case .ended: hovering = false
+            case .active: hoverVideo = true
+            case .ended: hoverVideo = false
             }
         }
         .overlay(alignment: .bottom) {
-            VideoControlBar(model: model)
-                .offset(y: showBar ? 0 : 64)
+            VideoControlBar(model: model, hoverSeek: $hoverSeek, seeking: $seeking)
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active: hoverBar = true
+                    case .ended: hoverBar = false
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 14)
+                .offset(y: showBar ? 0 : 90)
                 .opacity(showBar ? 1 : 0)
                 .allowsHitTesting(showBar)
-                .animation(.easeInOut(duration: 0.35), value: showBar)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showBar)
         }
+        .onChange(of: hoverVideo) { _, _ in pointerChanged() }
+        .onChange(of: hoverBar) { _, _ in pointerChanged() }
+        .onChange(of: hoverSeek) { _, _ in pointerChanged() }
+        .onChange(of: seeking) { _, _ in pointerChanged() }
         .clipped()
         .onDisappear { model.stop() }
     }
@@ -213,6 +247,8 @@ struct VideoPreviewView: View {
 
 struct VideoControlBar: View {
     @ObservedObject var model: VideoPlayerModel
+    @Binding var hoverSeek: Bool
+    @Binding var seeking: Bool
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
@@ -230,13 +266,16 @@ struct VideoControlBar: View {
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .fixedSize()
 
-            VideoSeekBar(model: model)
+            VideoSeekBar(model: model, hoverSeek: $hoverSeek, seeking: $seeking)
         }
         .foregroundColor(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Color.black.opacity(0.5))
+        .background(Color.black.opacity(0.35))
+        .background(.ultraThinMaterial)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(Color.white.opacity(0.14), lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { }   // клик по полосе не должен ставить видео на паузу
     }
@@ -244,6 +283,8 @@ struct VideoControlBar: View {
 
 struct VideoSeekBar: View {
     @ObservedObject var model: VideoPlayerModel
+    @Binding var hoverSeek: Bool
+    @Binding var seeking: Bool
     @Environment(\.theme) var theme
     @State private var hoverX: CGFloat?
     @State private var dragging = false
@@ -281,19 +322,25 @@ struct VideoSeekBar: View {
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
-                case .active(let p): hoverX = p.x
-                case .ended: hoverX = nil
+                case .active(let p):
+                    hoverX = p.x
+                    if !hoverSeek { hoverSeek = true }
+                case .ended:
+                    hoverX = nil
+                    hoverSeek = false
                 }
             }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         dragging = true
+                        seeking = true
                         model.scrub(to: Double(v.location.x / w))
                     }
                     .onEnded { v in
                         model.endScrub(at: Double(v.location.x / w))
                         dragging = false
+                        seeking = false
                     }
             )
             .animation(.easeOut(duration: 0.12), value: active)

@@ -8,6 +8,14 @@ enum Metrics {
     static let cardPadding: CGFloat = 14
     static let checkboxFont: CGFloat = 16
     static let checkboxWidth: CGFloat = 18
+
+    // Радиусы скруглений (design.md): однотипные элементы используют одно значение
+    static let rButtonCompact: CGFloat = 6
+    static let rButton: CGFloat = 8
+    static let rField: CGFloat = 7
+    static let rSmallCard: CGFloat = 10
+    static let rCard: CGFloat = 12
+    static let rPanel: CGFloat = 14
 }
 
 struct ContentView: View {
@@ -15,12 +23,18 @@ struct ContentView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @AppStorage("sidebarWidth") private var sidebarWidth: Double = 250
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dropTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
             Divider().overlay(theme.border.opacity(0.5))
+            // Редактор панелей: выезжающая полоса под панелью инструментов (не отдельное окно)
+            if state.showToolbarEditor {
+                ToolbarEditorStrip()
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             HStack(spacing: 0) {
                 SidebarView()
                     .frame(width: sidebarWidth)
@@ -65,12 +79,7 @@ struct ContentView: View {
                 ModalLayer(title: settings.t("limitAlertTitle")) { LimitAlertView(entries: violations) }
             }
         }
-        .overlay {
-            // Редактор панелей: плавающее окно, остальное окно остаётся рабочим (кнопки можно перетаскивать на панели)
-            if state.showToolbarEditor {
-                ToolbarEditorLayer()
-            }
-        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: state.showToolbarEditor)
         .background(WindowSizeTracker())
         .overlay {
             // Долгие действия (дольше 2 секунд): большая анимация
@@ -97,8 +106,8 @@ struct SidebarDivider: View {
                 .foregroundColor(theme.secondary)
                 .frame(width: 16, height: 38)
                 .background(theme.sidebar)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border, lineWidth: 1))
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
+                .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(theme.border, lineWidth: 1))
         }
         .frame(width: 22)
         .frame(maxHeight: .infinity)
@@ -165,7 +174,8 @@ struct TopBar: View {
         ToolbarBarView(bar: .toolbar)
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
-            .background(theme.window)
+            .background(theme.window.opacity(0.78))
+            .background(.regularMaterial)
     }
 }
 
@@ -329,9 +339,9 @@ struct FolderRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .background(isSelected ? theme.accent.opacity(0.28) : theme.field.opacity(0.6))
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
         .overlay(
-            RoundedRectangle(cornerRadius: 7)
+            RoundedRectangle(cornerRadius: Metrics.rButton)
                 .stroke(isSelected ? theme.accent : Color.clear, lineWidth: 1)
         )
         .contentShape(Rectangle())
@@ -484,8 +494,8 @@ struct QuickToolbar: View {
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
         // Панель по краям совпадает с карточками и так же закруглена
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.sidebar.opacity(0.75)))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.border.opacity(0.6), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Metrics.rCard).fill(theme.sidebar.opacity(0.75)))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rCard).stroke(theme.border.opacity(0.6), lineWidth: 1))
         .padding(.horizontal, Metrics.listPadding)
         .padding(.top, 10)
         .padding(.bottom, 2)

@@ -27,12 +27,12 @@ struct ModalLayer<Content: View>: View {
                     Image(systemName: "line.3.horizontal")
                         .foregroundColor(theme.secondary)
                     Text(title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 15, weight: .semibold))
                     Spacer()
                 }
                 .padding(.horizontal, 18)
-                .padding(.vertical, 11)
-                .background(theme.sidebar)
+                .padding(.vertical, 10)
+                .background(theme.sidebar.opacity(0.7))
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -47,8 +47,13 @@ struct ModalLayer<Content: View>: View {
 
                 content
             }
-            .background(theme.window)
-            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+            .background(theme.window.opacity(0.90))
+            .background(.regularMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rPanel))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rPanel).stroke(theme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rPanel).inset(by: 1)
+                .stroke(Color.white.opacity(theme.isDark ? 0.06 : 0.35), lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 16, x: 0, y: 6)
             .fixedSize()          // окно по размеру содержимого, а не во всю ширину
             .offset(offset)
         }
@@ -64,13 +69,13 @@ extension View {
     func flatField(_ theme: Theme) -> some View {
         self
             .textFieldStyle(.plain)
-            .font(.system(size: 15))
+            .font(.system(size: 14))
             .foregroundColor(theme.text)
             .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.field)
-            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rField).stroke(theme.border, lineWidth: 1))
     }
 }
 
@@ -81,19 +86,20 @@ struct DialogButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: primary ? .semibold : .medium))
-            .padding(.horizontal, 22)
-            .padding(.vertical, 11)
-            .frame(minWidth: 120)
+            .font(.system(size: 14, weight: primary ? .semibold : .medium))
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(minWidth: 110)
             .background(primary
                         ? theme.accent.opacity(configuration.isPressed ? 0.7 : 1)
                         : (configuration.isPressed ? theme.accent.opacity(0.35) : theme.field))
             .foregroundColor(primary ? .white : theme.text)
             .overlay {
-                if !primary { Rectangle().stroke(theme.border, lineWidth: 1) }
+                if !primary { RoundedRectangle(cornerRadius: Metrics.rButton).stroke(theme.border, lineWidth: 1) }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
             .opacity(isEnabled ? 1 : 0.4)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
@@ -142,7 +148,7 @@ struct FindReplaceView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
 
             // Параметры поиска: те же колонки, галочки стоят ровно под галочками выше
             VStack(alignment: .leading, spacing: 0) {
@@ -152,7 +158,7 @@ struct FindReplaceView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
 
             Text(settings.t("replaceTarget", state.findReplaceTargetCount))
                 .font(.system(size: 13))
@@ -172,7 +178,7 @@ struct FindReplaceView: View {
         .toggleStyle(SquareCheckToggleStyle())
         .font(.system(size: 14))
         .padding(22)
-        .frame(width: 500)
+        .frame(width: 580)   // шире, чтобы подписи галочек («Ключевые слова») не обрезались
     }
 
     /// Ряд галочек: всегда три равные колонки, чтобы галочки ровно стояли друг под другом
@@ -332,7 +338,7 @@ struct AppendKeywordsField: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(theme.chip)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
             }
             KeywordInput(placeholder: settings.t("addKeyword"),
                          textColor: theme.text,
@@ -344,8 +350,8 @@ struct AppendKeywordsField: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .background(theme.field)
-        .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rField).stroke(theme.border, lineWidth: 1))
     }
 
     private func add(_ text: String) {
@@ -430,8 +436,9 @@ struct LimitAlertView: View {
                 }
             }
             .frame(height: 260)
-            .background(theme.field)
-            .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: Metrics.rSmallCard).fill(theme.field))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
 
             HStack(spacing: 12) {
                 Spacer()

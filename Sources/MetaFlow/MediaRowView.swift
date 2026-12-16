@@ -9,6 +9,7 @@ struct MediaRowView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isSelected: Bool { state.selectedIDs.contains(item.id) }
     private var titleColor: Color { item.values.title.count > settings.limitTitle ? Theme.bad : Theme.good }
@@ -17,10 +18,6 @@ struct MediaRowView: View {
     /// Ключевые слова: зелёный до лимита, красный выше лимита
     private var kwColor: Color { kwCount > settings.limitKeywords ? Theme.bad : Theme.good }
 
-    private var stripeColor: Color {
-        if isSelected { return theme.selection }
-        return item.isModified ? Theme.warn : theme.border
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -53,13 +50,15 @@ struct MediaRowView: View {
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
 
-                // Ключевые слова — во всю ширину карточки
-                FieldHeader(title: settings.t("keywords"), count: kwCount,
-                            limit: settings.limitKeywords, color: kwColor,
-                            hasValue: kwCount > 0) {
-                    state.clearField(.keywords, of: item)
+                // Ключевые слова — во всю ширину карточки; подпись стоит слева вертикально (снизу вверх)
+                HStack(alignment: .top, spacing: 8) {
+                    VerticalFieldHeader(title: settings.t("keywords"), count: kwCount,
+                                        limit: settings.limitKeywords, color: kwColor,
+                                        hasValue: kwCount > 0) {
+                        state.clearField(.keywords, of: item)
+                    }
+                    KeywordsEditor(item: item)
                 }
-                KeywordsEditor(item: item)
 
                 if let e = item.saveError {
                     Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
@@ -68,23 +67,27 @@ struct MediaRowView: View {
             .padding(Metrics.cardPadding)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        // Подсветка левой зоны выбранной карточки
+        // Подсветка левой зоны карточки — только если у файла есть несохранённые изменения
         .background(alignment: .leading) {
-            if isSelected {
-                UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6,
+            if item.isModified {
+                UnevenRoundedRectangle(topLeadingRadius: Metrics.rCard, bottomLeadingRadius: Metrics.rCard,
                                        bottomTrailingRadius: 0, topTrailingRadius: 0)
-                    .fill(LinearGradient(colors: [theme.selection.opacity(0.22), theme.selection.opacity(0)],
+                    .fill(LinearGradient(colors: [Theme.warn.opacity(0.20), Theme.warn.opacity(0)],
                                          startPoint: .leading, endPoint: .trailing))
                     .frame(width: 240)
             }
         }
         // Фон без обрезки содержимого (обрезка по маске тормозит прокрутку)
-        .background(RoundedRectangle(cornerRadius: 6).fill(theme.card))
+        .background(RoundedRectangle(cornerRadius: Metrics.rCard).fill(theme.card))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rCard).stroke(theme.border.opacity(0.55), lineWidth: 1))
         .overlay(alignment: .leading) {
-            UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 6,
-                                   bottomTrailingRadius: 0, topTrailingRadius: 0)
-                .fill(stripeColor)
-                .frame(width: isSelected ? 6 : 4)
+            if item.isModified {
+                Capsule()
+                    .fill(Theme.warn)
+                    .frame(width: 3)
+                    .padding(.vertical, 12)
+                    .padding(.leading, 4)
+            }
         }
         .contentShape(Rectangle())
         .contextMenu {
@@ -166,9 +169,14 @@ struct MediaRowView: View {
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.headerColor,
-                    in: UnevenRoundedRectangle(topLeadingRadius: 6, bottomLeadingRadius: 0,
-                                               bottomTrailingRadius: 0, topTrailingRadius: 6))
+        .background(theme.headerColor, in: headerShape)
+        .background(isSelected ? theme.accent.opacity(theme.isDark ? 0.20 : 0.16) : Color.clear, in: headerShape)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isSelected)
+    }
+
+    private var headerShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: Metrics.rCard, bottomLeadingRadius: 0,
+                               bottomTrailingRadius: 0, topTrailingRadius: Metrics.rCard)
     }
 }
 
@@ -204,6 +212,55 @@ struct FieldHeader: View {
     }
 }
 
+/// Размер подписи до поворота (нужен, чтобы повёрнутая подпись занимала правильное место)
+struct VerticalLabelSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
+}
+
+/// Подпись поля, повёрнутая на 90° (читается снизу вверх): название, кнопка очистки и счётчик
+struct VerticalFieldHeader: View {
+    let title: String
+    let count: Int
+    let limit: Int
+    let color: Color
+    let hasValue: Bool
+    let onClear: () -> Void
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+    @State private var natural: CGSize = .zero
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).font(.system(size: 12, weight: .semibold))
+            if hasValue {
+                Button(action: onClear) {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 12))
+                }
+                .buttonStyle(.plain)
+                .foregroundColor(theme.secondary)
+                .help(settings.t("clearField"))
+            }
+            Text("\(count)")
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .foregroundColor(color)
+                .padding(.leading, 8)
+            Text("/ \(limit)")
+                .font(.system(size: 12).monospacedDigit())
+                .foregroundColor(theme.secondary)
+        }
+        .fixedSize()
+        .background(
+            GeometryReader { g in
+                Color.clear.preference(key: VerticalLabelSizeKey.self, value: g.size)
+            }
+        )
+        .onPreferenceChange(VerticalLabelSizeKey.self) { natural = $0 }
+        .rotationEffect(.degrees(-90))
+        .frame(width: natural.height, height: natural.width)
+    }
+}
+
 // MARK: - Миниатюра
 
 struct ThumbnailView: View {
@@ -234,12 +291,13 @@ struct ThumbnailView: View {
     var body: some View {
         let size = boxSize
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(theme.field)
+            RoundedRectangle(cornerRadius: Metrics.rButton).fill(theme.field)
             if let image {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
                     .frame(width: size.width, height: size.height)
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
             } else {
                 ProgressView().controlSize(.small)
             }
@@ -318,7 +376,7 @@ struct SyncedTextField: View {
         .foregroundColor(theme.text)
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 5).fill(theme.field))
+        .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
         .onChange(of: text) { _, new in commit(new) }
         .onChange(of: item.values[keyPath: keyPath]) { _, new in
             if new != text { text = new }
@@ -439,8 +497,8 @@ struct KeywordsEditor: View {
                 .frame(width: 160 * k, height: 24 * k)
         }
         .padding(8)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 5).fill(theme.field))
+        .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
         .onDrop(of: [.plainText], delegate: EndDropDelegate(item: item, state: state))
     }
 }
@@ -474,7 +532,7 @@ struct KeywordChip: View {
         }
         .padding(.horizontal, 8 * k)
         .padding(.vertical, 5 * k)
-        .background(RoundedRectangle(cornerRadius: 4).fill(background))
+        .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).fill(background))
         .onDrag {
             state.draggingToolbar = nil
             state.draggingKeyword = (item, keyword)

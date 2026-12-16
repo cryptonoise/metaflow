@@ -100,8 +100,8 @@ struct EditorView: View {
             .buttonStyle(.plain)
             .foregroundColor(theme.text)
             .background(theme.field)
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.border, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rButton).stroke(theme.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
 
             // Сохранить (с индикатором несохранённых изменений)
             Button { state.editorSave() } label: {
@@ -138,6 +138,7 @@ struct EditorView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 9)
         .background(theme.headerColor)
+        .background(.regularMaterial)
     }
 
     private func loadPreview(_ item: MediaItem) async {
@@ -235,9 +236,10 @@ struct ZoomableImageView: View {
             }
         }
         .padding(6)
-        .background(theme.sidebar.opacity(0.92))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(theme.border, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(theme.sidebar.opacity(0.80))
+        .background(.regularMaterial)
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
         .padding(14)
     }
 
@@ -359,12 +361,15 @@ struct EditorFields: View {
                 state.setDescription($0, for: item)
             }
 
-            FieldHeader(title: settings.t("keywords"), count: kwCount,
-                        limit: settings.limitKeywords, color: kwColor,
-                        hasValue: kwCount > 0) {
-                state.clearField(.keywords, of: item)
+            // Подпись «Ключевые слова» слева, вертикально (снизу вверх)
+            HStack(alignment: .top, spacing: 8) {
+                VerticalFieldHeader(title: settings.t("keywords"), count: kwCount,
+                                    limit: settings.limitKeywords, color: kwColor,
+                                    hasValue: kwCount > 0) {
+                    state.clearField(.keywords, of: item)
+                }
+                KeywordsEditor(item: item)
             }
-            KeywordsEditor(item: item)
         }
     }
 }
@@ -379,8 +384,9 @@ struct AccentButtonStyle: ButtonStyle {
             .padding(.vertical, 8)
             .background(theme.accent.opacity(configuration.isPressed ? 0.7 : 1))
             .foregroundColor(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
             .opacity(isEnabled ? 1 : 0.4)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
@@ -393,7 +399,8 @@ struct BackButtonStyle: ButtonStyle {
             .padding(.vertical, 8)
             .foregroundColor(theme.accent)
             .background(theme.accent.opacity(configuration.isPressed ? 0.30 : 0.12))
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.accent, lineWidth: 1.5))
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rButton).stroke(theme.accent, lineWidth: 1.5))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

@@ -195,22 +195,26 @@ struct BarButtonLook: ViewModifier {
     var pressed = false
     @Environment(\.theme) var theme
     @Environment(\.isEnabled) var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
 
     func body(content: Content) -> some View {
+        let radius = compact ? Metrics.rButtonCompact + 1 : Metrics.rButton
         content
             .padding(.horizontal, compact ? 9 : 11)
-            .padding(.vertical, compact ? 5 : 8)
+            .padding(.vertical, compact ? 5 : 7)
             .foregroundColor(theme.text)
             .background(pressed ? theme.accent.opacity(0.40)
                         : (hovering && isEnabled ? theme.accent.opacity(0.22) : theme.chip))
             .overlay(
-                RoundedRectangle(cornerRadius: 7)
+                RoundedRectangle(cornerRadius: radius)
                     .stroke(hovering && isEnabled ? theme.accent : theme.border, lineWidth: 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .clipShape(RoundedRectangle(cornerRadius: radius))
             .opacity(isEnabled ? 1 : 0.4)
             .onHover { hovering = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: pressed)
     }
 }
 
@@ -239,6 +243,7 @@ struct ToolbarBarView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frames: [UUID: CGRect] = [:]
     @State private var insertIndex: Int?
 
@@ -266,16 +271,19 @@ struct ToolbarBarView: View {
         .onPreferenceChange(ToolbarFramesKey.self) { frames = $0 }
         .overlay(alignment: .topLeading) {
             if let idx = insertIndex {
-                Rectangle()
+                Capsule()
                     .fill(theme.accent)
                     .frame(width: 3)
                     .offset(x: indicatorX(idx))
                     .allowsHitTesting(false)
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: insertIndex)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: entries)
         .overlay {
             if state.showToolbarEditor {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: Metrics.rButton)
                     .strokeBorder(theme.accent.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                     .padding(-4)
                     .allowsHitTesting(false)
@@ -349,6 +357,8 @@ struct ToolbarItemView: View {
     @Environment(\.theme) var theme
 
     private var compact: Bool { bar == .quick }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var editHover = false
 
     var body: some View {
         Group {
@@ -396,6 +406,10 @@ struct ToolbarItemView: View {
         editingVisual
             .allowsHitTesting(false)
             .overlay(Color.white.opacity(0.001))
+            .scaleEffect(editHover ? 1.03 : 1)
+            .shadow(color: .black.opacity(editHover ? 0.22 : 0), radius: 5, x: 0, y: 2)
+            .onHover { editHover = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: editHover)
             .onDrag {
                 state.draggingKeyword = nil
                 state.draggingToolbar = ToolbarDrag(kind: entry.kind, entryID: entry.id)
@@ -407,12 +421,12 @@ struct ToolbarItemView: View {
     private var editingVisual: some View {
         switch entry.kind {
         case .space:
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: Metrics.rButtonCompact)
                 .strokeBorder(theme.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                 .overlay(ToolbarGlyph(kind: .space, size: 12).foregroundColor(theme.secondary))
                 .frame(width: 34, height: 26)
         case .flexibleSpace:
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: Metrics.rButtonCompact)
                 .strokeBorder(theme.secondary, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
                 .overlay(ToolbarGlyph(kind: .flexibleSpace, size: 12).foregroundColor(theme.secondary))
                 .frame(minWidth: 60, maxWidth: .infinity)
@@ -570,68 +584,30 @@ struct SearchFieldView: View {
             }
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, compact ? 5 : 8)
-        .background(RoundedRectangle(cornerRadius: 7).fill(theme.field))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.border, lineWidth: 1))
+        .padding(.vertical, compact ? 5 : 7)
+        .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rField).stroke(theme.border, lineWidth: 1))
         .frame(minWidth: 140, maxWidth: .infinity)
     }
 }
 
-// MARK: - Плавающее окно (не блокирует остальное окно программы)
+// MARK: - Выезжающая полоса редактора панелей (закреплена под панелью инструментов)
 
-struct FloatingPanel<Content: View>: View {
-    let title: String
-    let content: Content
+/// Редактор панелей — не отдельное окно, а полоса, которая выезжает сверху под панелью инструментов.
+/// Остальное окно остаётся рабочим: кнопки можно перетаскивать на обе панели.
+struct ToolbarEditorStrip: View {
+    @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @State private var offset = CGSize.zero
-    @State private var base = CGSize.zero
-
-    init(title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "line.3.horizontal").foregroundColor(theme.secondary)
-                Text(title).font(.system(size: 16, weight: .semibold))
-                Spacer()
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 11)
-            .background(theme.sidebar)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { v in
-                        offset = CGSize(width: base.width + v.translation.width,
-                                        height: base.height + v.translation.height)
-                    }
-                    .onEnded { _ in base = offset }
-            )
-
-            Divider().overlay(theme.border)
-            content
+            ToolbarEditorView()
+            Divider().overlay(theme.border.opacity(0.6))
         }
-        .background(theme.window)
-        .overlay(Rectangle().stroke(theme.border, lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 18, x: 0, y: 8)
-        .fixedSize()
-        .offset(offset)
+        .background(theme.sidebar.opacity(0.78))
+        .background(.regularMaterial)
         .foregroundColor(theme.text)
         .tint(theme.accent)
-    }
-}
-
-/// Слой с редактором панелей: занимает только место самого окна, остальное окно программы остаётся рабочим
-struct ToolbarEditorLayer: View {
-    @EnvironmentObject var settings: AppSettings
-
-    var body: some View {
-        FloatingPanel(title: settings.t("toolbarEditorTitle")) { ToolbarEditorView() }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, 50)
     }
 }
 
@@ -642,6 +618,8 @@ struct PaletteChip: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -651,8 +629,12 @@ struct PaletteChip: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .foregroundColor(theme.text)
-        .background(RoundedRectangle(cornerRadius: 7).fill(theme.chip))
-        .overlay(RoundedRectangle(cornerRadius: 7).stroke(theme.border, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: Metrics.rButton).fill(theme.chip))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rButton).stroke(theme.border, lineWidth: 1))
+        .scaleEffect(hovering ? 1.03 : 1)
+        .shadow(color: .black.opacity(hovering ? 0.2 : 0), radius: 4, x: 0, y: 2)
+        .onHover { hovering = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
         .onDrag {
             state.draggingKeyword = nil
             state.draggingToolbar = ToolbarDrag(kind: kind, entryID: nil)
@@ -666,6 +648,7 @@ struct ToolbarEditorView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var paletteTargeted = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// В области остаются кнопки, которых ещё нет на панелях, и всегда — разделитель и интервалы
     private var paletteKinds: [ToolbarKind] {
@@ -673,56 +656,66 @@ struct ToolbarEditorView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(settings.t("tbEditorHint"))
-                .font(.system(size: 13))
-                .foregroundColor(theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            FlowLayout(spacing: 8) {
-                ForEach(paletteKinds) { kind in
-                    PaletteChip(kind: kind)
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 96, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 8)
-                .fill(paletteTargeted ? theme.accent.opacity(0.14) : theme.field))
-            .overlay(RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(paletteTargeted ? theme.accent : theme.border,
-                              style: StrokeStyle(lineWidth: 1, dash: paletteTargeted ? [] : [5, 3])))
-            .onDrop(of: [.plainText], isTargeted: $paletteTargeted) { _ in
-                guard let drag = state.draggingToolbar else { return false }
-                state.draggingToolbar = nil
-                if let id = drag.entryID { settings.removeEntry(id) }
-                return true
-            }
-
-            HStack(spacing: 14) {
-                Text(settings.t("tbLabelPosition")).font(.system(size: 13, weight: .semibold))
-                Picker("", selection: $settings.labelPosition) {
-                    Text(settings.t("labelLeft")).tag(LabelPosition.left)
-                    Text(settings.t("labelRight")).tag(LabelPosition.right)
-                    Text(settings.t("labelBottom")).tag(LabelPosition.bottom)
-                }
-                .pickerStyle(.radioGroup)
-                .horizontalRadioGroupLayout()
-                .labelsHidden()
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(settings.t("toolbarEditorTitle"))
+                    .font(.system(size: 14, weight: .semibold))
+                Text(settings.t("tbEditorHint"))
+                    .font(.system(size: 12))
+                    .foregroundColor(theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
 
-            HStack(spacing: 12) {
-                Button { settings.resetToolbars() } label: { Text(settings.t("tbReset")) }
-                    .buttonStyle(DialogButtonStyle())
-                Spacer()
-                Button { state.showToolbarEditor = false } label: { Text(settings.t("done")) }
-                    .buttonStyle(DialogButtonStyle(primary: true))
-                    .keyboardShortcut(.cancelAction)
+            HStack(alignment: .top, spacing: 16) {
+                // Область кнопок, которых нет на панелях; сюда же можно вернуть кнопку с панели
+                FlowLayout(spacing: 8) {
+                    ForEach(paletteKinds) { kind in
+                        PaletteChip(kind: kind)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, minHeight: 56, alignment: .topLeading)
+                .background(RoundedRectangle(cornerRadius: Metrics.rSmallCard)
+                    .fill(paletteTargeted ? theme.accent.opacity(0.14) : theme.field))
+                .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard)
+                    .strokeBorder(paletteTargeted ? theme.accent : theme.border,
+                                  style: StrokeStyle(lineWidth: 1, dash: paletteTargeted ? [] : [5, 3])))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: paletteTargeted)
+                .onDrop(of: [.plainText], isTargeted: $paletteTargeted) { _ in
+                    guard let drag = state.draggingToolbar else { return false }
+                    state.draggingToolbar = nil
+                    if let id = drag.entryID { settings.removeEntry(id) }
+                    return true
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(settings.t("tbLabelPosition")).font(.system(size: 12, weight: .semibold))
+                        Picker("", selection: $settings.labelPosition) {
+                            Text(settings.t("labelLeft")).tag(LabelPosition.left)
+                            Text(settings.t("labelRight")).tag(LabelPosition.right)
+                            Text(settings.t("labelBottom")).tag(LabelPosition.bottom)
+                        }
+                        .pickerStyle(.radioGroup)
+                        .horizontalRadioGroupLayout()
+                        .labelsHidden()
+                    }
+
+                    HStack(spacing: 8) {
+                        Button { settings.resetToolbars() } label: { Text(settings.t("tbReset")) }
+                            .buttonStyle(DialogButtonStyle())
+                        Button { state.showToolbarEditor = false } label: { Text(settings.t("done")) }
+                            .buttonStyle(DialogButtonStyle(primary: true))
+                            .keyboardShortcut(.cancelAction)
+                    }
+                }
+                .fixedSize()
             }
         }
         .font(.system(size: 14))
-        .padding(20)
-        .frame(width: 540)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 }
 
@@ -739,7 +732,9 @@ struct SquareCheckToggleStyle: ToggleStyle {
                     .foregroundColor(configuration.isOn ? theme.accent : theme.secondary)
                     .frame(width: Metrics.checkboxWidth, height: Metrics.checkboxWidth)
                 configuration.label
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .contentShape(Rectangle())
         }
