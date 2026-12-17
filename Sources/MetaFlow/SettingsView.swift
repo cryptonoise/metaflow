@@ -3,19 +3,31 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
 
+    private enum Tab: Hashable { case appearance, copyright, limits }
+    @State private var tab: Tab = .appearance
+
+    /// Высота окна подстраивается под выбранную вкладку (вместе с полосой вкладок сверху)
+    private var contentHeight: CGFloat {
+        switch tab {
+        case .appearance: return 500
+        case .copyright: return 200
+        case .limits: return 340
+        }
+    }
+
     var body: some View {
-        TabView {
+        TabView(selection: $tab) {
             AppearanceTab()
-                .frame(height: 440)
+                .tag(Tab.appearance)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
-                .frame(height: 150)
+                .tag(Tab.copyright)
                 .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
             LimitsTab()
-                .frame(height: 290)
+                .tag(Tab.limits)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
-        .frame(width: 600)
+        .frame(width: 600, height: contentHeight)
     }
 }
 
@@ -24,6 +36,24 @@ struct SettingsView: View {
 struct AppearanceTab: View {
     @EnvironmentObject var settings: AppSettings
     private let columns = [GridItem(.adaptive(minimum: 130), spacing: 12)]
+
+    /// Строка: иконка, подпись, ползунок на всё оставшееся место, значение
+    private func sliderRow<S: View, V: View>(icon: String, title: String,
+                                             @ViewBuilder slider: () -> S,
+                                             @ViewBuilder value: () -> V) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .frame(width: 20)
+            Text(title)
+                .lineLimit(1)
+                .fixedSize()
+            slider()
+                .frame(maxWidth: .infinity)
+            value()
+                .monospacedDigit()
+                .frame(minWidth: 54, alignment: .trailing)
+        }
+    }
 
     var body: some View {
         Form {
@@ -47,28 +77,17 @@ struct AppearanceTab: View {
             }
 
             Section {
-                Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 12) {
-                    GridRow {
-                        Image(systemName: "photo")
-                            .frame(width: 20)
-                        Text(settings.t("settingsThumb"))
-                            .fixedSize()
+                // Подпись занимает ровно столько места, сколько нужно; всё остальное — ползунок
+                VStack(spacing: 12) {
+                    sliderRow(icon: "photo", title: settings.t("settingsThumb")) {
                         Slider(value: $settings.thumbSize, in: 100...320, step: 20)
-                            .frame(minWidth: 150, maxWidth: .infinity)
+                    } value: {
                         Text("\(Int(settings.thumbSize)) px")
-                            .monospacedDigit()
-                            .frame(width: 60, alignment: .trailing)
                     }
-                    GridRow {
-                        Image(systemName: "textformat.size")
-                            .frame(width: 20)
-                        Text(settings.t("settingsKeywordSize"))
-                            .fixedSize()
+                    sliderRow(icon: "textformat.size", title: settings.t("settingsKeywordSize")) {
                         Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
-                            .frame(minWidth: 150, maxWidth: .infinity)
+                    } value: {
                         Text("\(Int((settings.keywordScale * 100).rounded()))%")
-                            .monospacedDigit()
-                            .frame(width: 60, alignment: .trailing)
                     }
                 }
                 .padding(.vertical, 2)
