@@ -116,19 +116,33 @@ struct MediaRowView: View {
 
     /// Меню карточки: поля, редактор, все метаданные, проводник
     private var cardMenu: [MenuEntry] {
-        var e: [MenuEntry] = [
-            .item(settings.t("ctxCopy"), icon: "doc.on.doc") { state.copyMetadata(item) },
-            .item(settings.t("ctxPaste"), icon: "doc.on.clipboard", enabled: state.metaClipboard != nil) {
-                state.pasteMetadata(onto: item)
-            },
-            .separator,
-            .item(settings.t("ctxEdit"), icon: "square.and.pencil") { state.openEditor(item) },
-            .item(settings.t("ctxAllMeta"), icon: "list.bullet.rectangle") { state.metadataItem = item },
-            .separator,
-            .item(settings.t("showInFinderMenu"), icon: "folder") {
-                NSWorkspace.shared.activateFileViewerSelecting([item.url])
-            },
-        ]
+        let d = UserDefaults.standard
+        func put(_ text: String) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+        let tiles: [String: (String, () -> Void)] = [
+            "title": ("textformat", { put(item.values.title) }),
+            "description": ("text.alignleft", { put(item.values.description) }),
+            "keywords": ("tag", { put(item.values.keywords.joined(separator: ", ")) }),
+            "name": ("doc", { put(item.url.lastPathComponent) })]
+        var e: [MenuEntry] = (d.string(forKey: "cardMenuItems") ?? CardMenu.items).components(separatedBy: ",").map { id in
+            let title = settings.t(CardMenu.names[id] ?? id)
+            switch id {
+            case "edit": return .item(title, icon: "square.and.pencil") { state.openEditor(item) }
+            case "copyAll": return .item(title, icon: "doc.on.doc") { state.copyMetadata(item) }
+            case "pasteAll": return .item(title, icon: "doc.on.clipboard", enabled: state.metaClipboard != nil) { state.pasteMetadata(onto: item) }
+            case "meta": return .item(title, icon: "list.bullet.rectangle") { state.metadataItem = item }
+            case "finder": return .item(title, icon: "folder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            case "group":
+                var g = MenuEntry(title: title)
+                g.group = (d.string(forKey: "cardMenuTiles") ?? CardMenu.tiles).components(separatedBy: ",").compactMap { key in
+                    tiles[key].map { t in .item(settings.t(CardMenu.names[key] ?? key), icon: t.0, action: t.1) }
+                }
+                return g
+            default: return .separator
+            }
+        }
         if state.selected?.isLooseFiles == true {
             e.append(.separator)
             e.append(.item(settings.t("removeFromList"), icon: "minus.circle") { state.removeFromList(item) })
@@ -371,18 +385,8 @@ struct StaticKeywords: View {
         let k = CGFloat(settings.keywordScale)
         FlowLayout(spacing: 6 * k) {
             ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
-                HStack(spacing: 5 * k) {
-                    Text(kw)
-                        .font(.system(size: 13 * k))
-                        .foregroundColor(theme.text)
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9 * k, weight: .heavy))
-                        .foregroundColor(theme.secondary)
-                }
-                .padding(.horizontal, 8 * k)
-                .padding(.vertical, 5 * k)
-                .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact)
-                    .fill(index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip))
+                ChipBody(keyword: kw, index: index)
+                    .allowsHitTesting(false)
             }
             Text(settings.t("addKeyword"))
                 .font(.system(size: 13 * k))
@@ -565,28 +569,8 @@ struct KeywordChip: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
-    private var background: Color {
-        index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip   // первые 10 — коралловые
-    }
-
     var body: some View {
-        let k = CGFloat(settings.keywordScale)
-        HStack(spacing: 5 * k) {
-            Text(keyword)
-                .font(.system(size: 13 * k))
-                .foregroundColor(theme.text)
-            Button {
-                state.removeKeyword(keyword, from: item)
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 9 * k, weight: .heavy))
-            }
-            .buttonStyle(SoftButtonStyle())
-            .foregroundColor(theme.secondary)
-            .help(settings.t("tipRemoveKeyword"))
-        }
-        .padding(.horizontal, 8 * k)
-        .padding(.vertical, 5 * k)
-        .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).fill(background))
+        ChipBody(keyword: keyword, index: index) { state.removeKeyword(keyword, from: item) }
         .onDrag {
             state.draggingToolbar = nil
             state.draggingKeyword = (item, keyword)
@@ -645,5 +629,45 @@ struct EndDropDelegate: DropDelegate {
             state.draggingKeyword = nil
             return true
         }
+    }
+}
+
+/// Блок слова: номер (по настройке) | слово | крестик
+struct ChipBody: View {
+    let keyword: String
+    let index: Int
+    var onRemove: (() -> Void)? = nil
+    @AppStorage("showKeywordNumbers") private var numbers = true
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+
+    var body: some View {
+        let k = CGFloat(settings.keywordScale)
+        HStack(spacing: 0) {
+            if numbers {
+                Text("\(index + 1)")
+                    .font(.system(size: 10 * k, weight: .semibold).monospacedDigit())
+                    .padding(.horizontal, 5 * k)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.black.opacity(0.12))
+            }
+            Text(keyword)
+                .font(.system(size: 13 * k))
+                .padding(.horizontal, 7 * k)
+            Button { onRemove?() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9 * k, weight: .heavy))
+                    .frame(width: 19 * k)
+                    .frame(maxHeight: .infinity)
+                    .background(Color.gray.opacity(0.35))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(settings.t("tipRemoveKeyword"))
+        }
+        .foregroundColor(theme.text)
+        .frame(height: 26 * k)
+        .background(index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
     }
 }

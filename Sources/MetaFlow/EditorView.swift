@@ -8,6 +8,8 @@ struct EditorView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var image: NSImage?
+    @State private var keys: Any?
+    @AppStorage("editorBottomHeight") private var bottom: Double = 260
 
     var body: some View {
         Group {
@@ -19,12 +21,27 @@ struct EditorView: View {
         .background(theme.window)
         .contentShape(Rectangle())
         .foregroundColor(theme.text)
+        // стрелки листают файлы, пока курсор не в текстовом поле
+        .onAppear {
+            keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+                guard plain, state.editorItem != nil, event.keyCode == 123 || event.keyCode == 124,
+                      !(event.window?.firstResponder is NSTextView) else { return event }
+                state.editorStep(event.keyCode == 123 ? -1 : 1)
+                return nil
+            }
+        }
+        .onDisappear {
+            if let k = keys { NSEvent.removeMonitor(k); keys = nil }
+        }
     }
 
     @ViewBuilder
     private func content(_ item: MediaItem) -> some View {
         VStack(spacing: 0) {
             topBar(item)
+
+            Color.clear.frame(height: 10)
 
             // Большое превью с масштабированием
             ZStack {
@@ -43,13 +60,13 @@ struct EditorView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minHeight: 160)
 
-            Divider().overlay(theme.border.opacity(0.6))
+            EditorHeightDivider(height: $bottom)
 
-            // Поля метаданных на всю ширину окна
-            EditorFields(item: item)
+            EditorBottom(item: item)
                 .id(item.id)
                 .padding(.horizontal, 20)
-                .padding(.vertical, 10)
+                .padding(.bottom, 10)
+                .frame(height: bottom)
         }
         .task(id: item.id) { await loadPreview(item) }
     }

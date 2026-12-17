@@ -8,11 +8,14 @@ struct SettingsView: View {
         // Окно настроек (системная сцена Settings): высота подстраивается под каждую вкладку
         TabView {
             AppearanceTab()
-                .frame(height: 440)
+                .frame(height: 500)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
                 .frame(height: 150)
                 .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
+            MenuTab()
+                .frame(height: 500)
+                .tabItem { Label(settings.t("tabMenu"), systemImage: "contextualmenu.and.cursorarrow") }
             LimitsTab()
                 .frame(height: 290)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
@@ -24,6 +27,7 @@ struct SettingsView: View {
 // MARK: - Оформление
 
 struct AppearanceTab: View {
+    @AppStorage("showKeywordNumbers") private var numbers = true
     @EnvironmentObject var settings: AppSettings
     private let columns = [GridItem(.adaptive(minimum: 130), spacing: 12)]
 
@@ -83,6 +87,7 @@ struct AppearanceTab: View {
                 }
                 .padding(.vertical, 2)
             }
+            Toggle(settings.t("kwNumbers"), isOn: $numbers)
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
