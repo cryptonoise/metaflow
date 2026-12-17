@@ -3,31 +3,20 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
 
-    private enum Tab: Hashable { case appearance, copyright, limits }
-    @State private var tab: Tab = .appearance
-
-    /// Высота окна подстраивается под выбранную вкладку (вместе с полосой вкладок сверху)
-    private var contentHeight: CGFloat {
-        switch tab {
-        case .appearance: return 500
-        case .copyright: return 200
-        case .limits: return 340
-        }
-    }
-
     var body: some View {
-        TabView(selection: $tab) {
+        // Окно настроек (системная сцена Settings): высота подстраивается под каждую вкладку
+        TabView {
             AppearanceTab()
-                .tag(Tab.appearance)
+                .frame(height: 440)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
-                .tag(Tab.copyright)
+                .frame(height: 150)
                 .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
             LimitsTab()
-                .tag(Tab.limits)
+                .frame(height: 290)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
-        .frame(width: 600, height: contentHeight)
+        .frame(width: 600)
     }
 }
 

@@ -37,6 +37,10 @@ struct MetaFlowApp: App {
     init() {
         // Всплывающие подсказки появляются быстрее (по умолчанию в macOS около секунды)
         UserDefaults.standard.set(500, forKey: "NSInitialToolTipDelay")
+        // Системные пункты меню («Настройки…», «Скрыть», «Завершить») берут язык из этого списка при запуске:
+        // так они совпадают с языком, выбранным в программе
+        let lang = UserDefaults.standard.string(forKey: "language") ?? "ru"
+        UserDefaults.standard.set([lang], forKey: "AppleLanguages")
     }
 
     var body: some Scene {
@@ -53,31 +57,22 @@ struct MetaFlowApp: App {
             AppCommands(state: state, settings: settings)
         }
 
-        // Окно настроек — обычное окно программы (а не системная сцена Settings): так в меню нет второго
-        // пункта «Settings…» на английском, а название берётся из выбранного языка
-        Window(settings.t("settingsTitle"), id: "settings") {
+        Settings {
             SettingsView()
                 .environmentObject(settings)
                 .environment(\.theme, settings.theme)
                 .preferredColorScheme(settings.theme.isDark ? .dark : .light)
         }
-        .windowResizability(.contentSize)
     }
 }
 
 struct AppCommands: Commands {
     @ObservedObject var state: AppState
     @ObservedObject var settings: AppSettings
-    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button(settings.t("aboutApp")) { showAboutPanel() }
-        }
-        // Системный пункт «Settings…» не знает о языке, выбранном в программе, поэтому он заменён своим
-        CommandGroup(replacing: .appSettings) {
-            Button(settings.t("settingsMenu")) { openWindow(id: "settings") }
-                .keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
             Button(settings.t("openFolder")) { state.chooseToOpen() }

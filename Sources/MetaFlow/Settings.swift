@@ -118,7 +118,12 @@ final class AppSettings: ObservableObject {
 
     private let d = UserDefaults.standard
 
-    @Published var language: AppLanguage { didSet { d.set(language.rawValue, forKey: "language") } }
+    @Published var language: AppLanguage {
+        didSet {
+            d.set(language.rawValue, forKey: "language")
+            d.set([language.rawValue], forKey: "AppleLanguages")   // системные пункты меню — после перезапуска
+        }
+    }
     @Published var themeID: String { didSet { d.set(themeID, forKey: "themeID") } }
     @Published var copyrightEnabled: Bool { didSet { d.set(copyrightEnabled, forKey: "copyrightEnabled") } }
     @Published var copyrightText: String { didSet { d.set(copyrightText, forKey: "copyrightText") } }
