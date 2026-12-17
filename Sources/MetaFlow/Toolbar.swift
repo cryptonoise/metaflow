@@ -90,17 +90,20 @@ struct ToolbarEntry: Identifiable, Codable, Equatable {
     var showLabel = false
 
     static func defaultToolbar() -> [ToolbarEntry] {
-        [ToolbarEntry(kind: .openFolder),
-         ToolbarEntry(kind: .findReplace),
-         ToolbarEntry(kind: .append),
+        // Порядок и подписи по умолчанию: подписи у всех кнопок, положение — снизу
+        [ToolbarEntry(kind: .openFolder, showLabel: true),
+         ToolbarEntry(kind: .findReplace, showLabel: true),
+         ToolbarEntry(kind: .append, showLabel: true),
          ToolbarEntry(kind: .separator),
-         ToolbarEntry(kind: .importCSV),
-         ToolbarEntry(kind: .exportCSV),
-         ToolbarEntry(kind: .clearMeta),
          ToolbarEntry(kind: .view, showLabel: true),
          ToolbarEntry(kind: .flexibleSpace),
-         ToolbarEntry(kind: .undo),
-         ToolbarEntry(kind: .redo),
+         ToolbarEntry(kind: .clearMeta, showLabel: true),
+         ToolbarEntry(kind: .separator),
+         ToolbarEntry(kind: .importCSV, showLabel: true),
+         ToolbarEntry(kind: .exportCSV, showLabel: true),
+         ToolbarEntry(kind: .separator),
+         ToolbarEntry(kind: .undo, showLabel: true),
+         ToolbarEntry(kind: .redo, showLabel: true),
          ToolbarEntry(kind: .save, showLabel: true)]
     }
 
@@ -577,7 +580,7 @@ struct SearchFieldView: View {
                 Button { state.searchText = "" } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 13))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SoftButtonStyle())
                 .foregroundColor(theme.secondary)
             }
         }
@@ -747,6 +750,6 @@ struct SquareCheckToggleStyle: ToggleStyle {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SoftButtonStyle())
     }
 }

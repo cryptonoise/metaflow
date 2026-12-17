@@ -150,32 +150,37 @@ struct VideoPreviewView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Курсор над видео, над нижней полосой и над самой полосой перемотки отслеживаются отдельно:
-    /// вложенные области наведения «перехватывают» курсор друг у друга, и полоса пряталась под курсором
-    @State private var hoverVideo = false
-    @State private var hoverBar = false
-    @State private var hoverSeek = false
+    /// Нижняя полоса видна, пока есть активность (движение мыши над видео, перемотка, пуск/пауза),
+    /// и уходит через 5 секунд бездействия
+    private final class ActivityBox { var last = Date() }
+    private static let idleSeconds: TimeInterval = 5
+    @State private var barVisible = true
     @State private var seeking = false
-    @State private var holdVisible = false
-    @State private var hideTask: Task<Void, Never>?
+    @State private var activity = ActivityBox()
+    @State private var watcher: Task<Void, Never>?
 
     init(url: URL, still: NSImage?) {
         self.still = still
         _model = StateObject(wrappedValue: VideoPlayerModel(url: url))
     }
 
-    private var pointerInside: Bool { hoverVideo || hoverBar || hoverSeek || seeking }
-    private var showBar: Bool { !model.isPlaying || pointerInside || holdVisible }
+    private var showBar: Bool { barVisible || seeking }
 
-    /// Полоса уходит не сразу, а через полсекунды после того, как курсор её покинул
-    private func pointerChanged() {
-        hideTask?.cancel()
-        if pointerInside {
-            holdVisible = true
-        } else {
-            hideTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 600_000_000)
-                if !Task.isCancelled { holdVisible = false }
+    /// Любая активность: показываем полосу и запускаем отсчёт бездействия
+    private func poke() {
+        activity.last = Date()
+        if !barVisible { barVisible = true }
+        guard watcher == nil else { return }
+        watcher = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if Task.isCancelled { return }
+                if seeking { activity.last = Date(); continue }
+                if Date().timeIntervalSince(activity.last) >= Self.idleSeconds {
+                    barVisible = false
+                    watcher = nil
+                    return
+                }
             }
         }
     }
@@ -214,18 +219,12 @@ struct VideoPreviewView: View {
         .contentShape(Rectangle())
         .onTapGesture { model.toggle() }
         .onContinuousHover { phase in
-            switch phase {
-            case .active: hoverVideo = true
-            case .ended: hoverVideo = false
-            }
+            if case .active = phase { poke() }
         }
         .overlay(alignment: .bottom) {
-            VideoControlBar(model: model, hoverSeek: $hoverSeek, seeking: $seeking)
+            VideoControlBar(model: model, seeking: $seeking, onActivity: poke)
                 .onContinuousHover { phase in
-                    switch phase {
-                    case .active: hoverBar = true
-                    case .ended: hoverBar = false
-                    }
+                    if case .active = phase { poke() }
                 }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 14)
@@ -234,12 +233,14 @@ struct VideoPreviewView: View {
                 .allowsHitTesting(showBar)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: showBar)
         }
-        .onChange(of: hoverVideo) { _, _ in pointerChanged() }
-        .onChange(of: hoverBar) { _, _ in pointerChanged() }
-        .onChange(of: hoverSeek) { _, _ in pointerChanged() }
-        .onChange(of: seeking) { _, _ in pointerChanged() }
+        .onChange(of: model.isPlaying) { _, _ in poke() }
+        .onAppear { poke() }
         .clipped()
-        .onDisappear { model.stop() }
+        .onDisappear {
+            watcher?.cancel()
+            watcher = nil
+            model.stop()
+        }
     }
 }
 
@@ -247,8 +248,8 @@ struct VideoPreviewView: View {
 
 struct VideoControlBar: View {
     @ObservedObject var model: VideoPlayerModel
-    @Binding var hoverSeek: Bool
     @Binding var seeking: Bool
+    let onActivity: () -> Void
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
@@ -259,14 +260,14 @@ struct VideoControlBar: View {
                     .frame(width: 30, height: 30)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .help(model.isPlaying ? settings.t("tipPause") : settings.t("tipPlay"))
 
             Text("\(formatClock(model.currentTime)) / \(formatClock(model.duration))")
                 .font(.system(size: 13, weight: .medium).monospacedDigit())
                 .fixedSize()
 
-            VideoSeekBar(model: model, hoverSeek: $hoverSeek, seeking: $seeking)
+            VideoSeekBar(model: model, seeking: $seeking, onActivity: onActivity)
         }
         .foregroundColor(.white)
         .padding(.horizontal, 16)
@@ -281,8 +282,8 @@ struct VideoControlBar: View {
 
 struct VideoSeekBar: View {
     @ObservedObject var model: VideoPlayerModel
-    @Binding var hoverSeek: Bool
     @Binding var seeking: Bool
+    let onActivity: () -> Void
     @Environment(\.theme) var theme
     @State private var hoverX: CGFloat?
     @State private var dragging = false
@@ -309,10 +310,9 @@ struct VideoSeekBar: View {
                 switch phase {
                 case .active(let p):
                     hoverX = p.x
-                    if !hoverSeek { hoverSeek = true }
+                    onActivity()
                 case .ended:
                     hoverX = nil
-                    hoverSeek = false
                 }
             }
             .gesture(
@@ -320,6 +320,7 @@ struct VideoSeekBar: View {
                     .onChanged { v in
                         dragging = true
                         seeking = true
+                        onActivity()
                         model.scrub(to: Double(v.location.x / w))
                     }
                     .onEnded { v in

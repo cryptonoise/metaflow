@@ -70,6 +70,13 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .appInfo) {
             Button(settings.t("aboutApp")) { showAboutPanel() }
         }
+        // Системный пункт «Settings…» не знает о языке, выбранном в программе, поэтому он заменён своим
+        CommandGroup(replacing: .appSettings) {
+            Button(settings.t("settingsMenu")) {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            }
+            .keyboardShortcut(",")
+        }
         CommandGroup(replacing: .newItem) {
             Button(settings.t("openFolder")) { state.chooseToOpen() }
                 .keyboardShortcut("o")

@@ -1,14 +1,22 @@
 import SwiftUI
 
 /// Раскладка «в строку с переносом» для блоков ключевых слов.
+/// Размеры блоков измеряются один раз и хранятся в кэше: при прокрутке список не пересчитывает
+/// сотни блоков при каждом проходе раскладки.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    struct Cache { var sizes: [CGSize] = [] }
+
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache(sizes: subviews.map { $0.sizeThatFits(.unspecified) })
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        if cache.sizes.count != subviews.count { cache = makeCache(subviews: subviews) }
         let maxW = proposal.width ?? .infinity
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, width: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
+        for size in cache.sizes {
             if x > 0 && x + size.width > maxW {
                 y += rowH + spacing
                 x = 0
@@ -21,10 +29,11 @@ struct FlowLayout: Layout {
         return CGSize(width: proposal.width ?? width, height: y + rowH)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        if cache.sizes.count != subviews.count { cache = makeCache(subviews: subviews) }
         var x = bounds.minX, y = bounds.minY, rowH: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
+        for (i, s) in subviews.enumerated() {
+            let size = cache.sizes[i]
             if x > bounds.minX && x + size.width > bounds.maxX {
                 x = bounds.minX
                 y += rowH + spacing

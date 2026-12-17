@@ -126,6 +126,17 @@ final class ThumbnailLoader: @unchecked Sendable {
         }
     }
 
+    /// Пропорции фото по заголовку файла (без декодирования); нужны, чтобы карточки сразу имели нужную высоту
+    nonisolated static func quickAspect(of url: URL) -> CGFloat? {
+        guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let p = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
+              let w = p[kCGImagePropertyPixelWidth] as? Double,
+              let h = p[kCGImagePropertyPixelHeight] as? Double, w > 0, h > 0 else { return nil }
+        let orientation = (p[kCGImagePropertyOrientation] as? Int) ?? 1
+        let swapped = (5...8).contains(orientation)      // кадр повёрнут на 90°
+        return CGFloat(swapped ? h / w : w / h)
+    }
+
     // MARK: Рендер
 
     private func render(_ url: URL, px: Int) -> NSImage? {

@@ -76,25 +76,48 @@ extension View {
 
 struct DialogButtonStyle: ButtonStyle {
     var primary = false
-    @Environment(\.theme) var theme
-    @Environment(\.isEnabled) var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
+        DialogButtonBody(configuration: configuration, primary: primary)
+    }
+}
+
+private struct DialogButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let primary: Bool
+    @Environment(\.theme) var theme
+    @Environment(\.isEnabled) var isEnabled
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var hovering = false
+
+    private var fill: Color {
+        if primary {
+            return theme.accent.opacity(configuration.isPressed ? 0.7 : (hovering ? 0.88 : 1))
+        }
+        if configuration.isPressed { return theme.accent.opacity(0.35) }
+        return hovering ? theme.accent.opacity(0.16) : theme.field
+    }
+
+    var body: some View {
         configuration.label
             .font(.system(size: 14, weight: primary ? .semibold : .medium))
             .padding(.horizontal, 20)
             .padding(.vertical, 8)
             .frame(minWidth: 110)
-            .background(primary
-                        ? theme.accent.opacity(configuration.isPressed ? 0.7 : 1)
-                        : (configuration.isPressed ? theme.accent.opacity(0.35) : theme.field))
+            .background(fill)
             .foregroundColor(primary ? .white : theme.text)
             .overlay {
-                if !primary { RoundedRectangle(cornerRadius: Metrics.rButton).stroke(theme.border, lineWidth: 1) }
+                if !primary {
+                    RoundedRectangle(cornerRadius: Metrics.rButton)
+                        .stroke(hovering && isEnabled ? theme.accent.opacity(0.6) : theme.border, lineWidth: 1)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .opacity(isEnabled ? 1 : 0.4)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+            .onHover { hovering = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 
@@ -321,7 +344,7 @@ struct AppendKeywordsField: View {
                     } label: {
                         Image(systemName: "xmark").font(.system(size: 10, weight: .heavy))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SoftButtonStyle())
                     .foregroundColor(theme.secondary)
                     .help(settings.t("tipRemoveKeyword"))
                 }

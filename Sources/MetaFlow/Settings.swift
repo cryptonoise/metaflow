@@ -171,7 +171,7 @@ final class AppSettings: ObservableObject {
         }
         toolbarLayout = tb
         quickLayout = qk
-        labelPosition = LabelPosition(rawValue: d.string(forKey: "labelPosition") ?? "") ?? .right
+        labelPosition = LabelPosition(rawValue: d.string(forKey: "labelPosition") ?? "") ?? .bottom
         keywordScale = min(1.6, max(0.8, (d.object(forKey: "keywordScale") as? Double) ?? 1.0))
     }
 
@@ -244,7 +244,7 @@ final class AppSettings: ObservableObject {
     func resetToolbars() {
         toolbarLayout = ToolbarEntry.defaultToolbar()
         quickLayout = ToolbarEntry.defaultQuick()
-        labelPosition = .right
+        labelPosition = .bottom
     }
 
     // MARK: Размер окна
@@ -526,6 +526,11 @@ enum Loc {
         "settingsThumbHint": ("Чем меньше превью, тем быстрее работает программа и прокручивается список.",
                               "Smaller thumbnails make the app and scrolling faster."),
         "viewMenu": ("Вид", "View"),
+        "settingsMenu": ("Настройки…", "Settings…"),
+        "mdCopyAll": ("Копировать все", "Copy All"),
+        "mdCopied": ("Скопировано", "Copied"),
+        "copyrightSet": ("Текст введён и будет записываться в файлы", "Text is set and will be written to files"),
+        "copyrightEmpty": ("Поле пустое: copyright записываться не будет", "The field is empty: no copyright will be written"),
         "ctxCopy": ("Копировать поля", "Copy Fields"),
         "ctxPaste": ("Вставить поля", "Paste Fields"),
         "ctxEdit": ("Редактировать", "Edit"),

@@ -438,6 +438,14 @@ final class AppState: ObservableObject {
                         item.saved = v
                     }
                 }
+                // Пропорции фото читаются сразу, до показа карточек: высота списка не меняется при прокрутке
+                let photoURLs = items.filter { $0.kind == .photo }.map { $0.url }
+                let aspects: [URL: CGFloat] = await Task.detached(priority: .userInitiated) {
+                    var result: [URL: CGFloat] = [:]
+                    for u in photoURLs { if let a = ThumbnailLoader.quickAspect(of: u) { result[u] = a } }
+                    return result
+                }.value
+                for item in items { item.aspect = aspects[item.url] }
                 itemsByFolder[ref.path] = items
                 ThumbnailLoader.shared.precache(items, width: Int(settings.thumbSize))   // превью заранее, в фоне
                 if viewAll, selected == ref, let first = items.first {

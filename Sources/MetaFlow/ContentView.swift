@@ -176,9 +176,9 @@ struct TopBar: View {
         ToolbarBarView(bar: .toolbar)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .liquidGlass(cornerRadius: Metrics.rPanel, tint: 0.34)
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .liquidGlass(cornerRadius: 16, tint: 0.28)
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
             .padding(.bottom, 8)
     }
 }
@@ -203,7 +203,7 @@ struct StatusBar: View {
                     Button { state.undoCloseFolder() } label: {
                         Text(settings.t("undoClose")).fontWeight(.semibold)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SoftButtonStyle())
                     .foregroundColor(theme.accent)
                     Text("[ \(n.seconds) ]")
                         .monospacedDigit()
@@ -274,7 +274,7 @@ struct SidebarView: View {
             Button(action: add) {
                 Image(systemName: "plus").font(.system(size: 11, weight: .bold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .foregroundColor(theme.accent)
             .help(tip)
         }
@@ -361,7 +361,7 @@ struct FolderRow: View {
                         .frame(width: 10)
                         .opacity(hasChildren ? 1 : 0)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SoftButtonStyle())
                 .foregroundColor(theme.secondary)
                 .disabled(!hasChildren)
             }
@@ -387,7 +387,7 @@ struct FolderRow: View {
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SoftButtonStyle())
                 .foregroundColor(theme.secondary)
                 .help(isFavorite ? settings.t("removeFromFavorites") : settings.t("closeFolder"))
             }
@@ -448,12 +448,15 @@ struct MainArea: View {
                     } else {
                         ScrollViewReader { proxy in
                             ScrollView {
-                                LazyVStack(spacing: 10) {
+                                LazyVStack(spacing: 12) {
                                     ForEach(state.visibleItems) { item in
                                         MediaRowView(item: item)
                                     }
                                 }
-                                .padding(Metrics.listPadding)
+                                .padding(.horizontal, Metrics.listPadding)
+                                .padding(.top, 2)
+                                .padding(.bottom, Metrics.listPadding + 4)
+                                .background(SmoothScrollEnabler())
                             }
                             .onChange(of: state.scrollRequest) { _, request in
                                 if let r = request {
@@ -535,7 +538,7 @@ struct QuickToolbar: View {
                     .foregroundColor(state.selectedItems.isEmpty ? theme.secondary : theme.accent)
                     .frame(width: Metrics.checkboxWidth)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .help(settings.t("tipSelectAll"))
 
             Text(settings.t("selectedCount", state.selectedItems.count))
@@ -548,10 +551,12 @@ struct QuickToolbar: View {
         }
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
-        // Панель по краям совпадает с карточками и так же закруглена
-        .liquidGlass(cornerRadius: Metrics.rCard, tint: 0.40)
+        // Мягкая полоса в стиле карточек: по краям совпадает с ними, снизу — отступ до списка
+        .background(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous).fill(theme.card.opacity(0.7)))
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous)
+            .stroke(theme.border.opacity(0.35), lineWidth: 1))
         .padding(.horizontal, Metrics.listPadding)
-        .padding(.top, 10)
-        .padding(.bottom, 2)
+        .padding(.top, 2)
+        .padding(.bottom, 12)
     }
 }

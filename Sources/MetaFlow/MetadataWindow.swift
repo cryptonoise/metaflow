@@ -10,16 +10,30 @@ struct MetadataWindowView: View {
     @State private var rows: [MetaRow] = []
     @State private var loading = true
     @State private var error: String?
+    @State private var copied = false
 
     private let nameWidth: CGFloat = 270
+
+    /// Копирует все метаданные в буфер обмена: по строке на поле, в виде «[Группа] Поле : Значение»
+    private func copyAll() {
+        let text = rows.map { "[\($0.group)] \($0.name) : \($0.value)" }.joined(separator: "\n")
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        copied = true
+        Task {
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            copied = false
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(item.url.lastPathComponent)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(theme.secondary)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundColor(theme.text)
                 .lineLimit(1)
                 .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .center)
 
             // Заголовки столбцов (у столбца со значком «?» заголовка нет)
             HStack(spacing: 10) {
@@ -60,6 +74,12 @@ struct MetadataWindowView: View {
             .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
 
             HStack {
+                Button { copyAll() } label: {
+                    Label(copied ? settings.t("mdCopied") : settings.t("mdCopyAll"),
+                          systemImage: copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(DialogButtonStyle())
+                .disabled(rows.isEmpty)
                 Spacer()
                 Button { state.metadataItem = nil } label: { Text(settings.t("mdClose")) }
                     .buttonStyle(DialogButtonStyle(primary: true))
@@ -91,7 +111,7 @@ private struct MetadataRowView: View {
                     .font(.system(size: 14))
                     .frame(width: 18, height: 18)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .foregroundColor(theme.accent)
             .popover(isPresented: $showHelp, arrowEdge: .trailing) { help }
 

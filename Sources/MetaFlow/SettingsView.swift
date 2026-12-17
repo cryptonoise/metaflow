@@ -54,6 +54,7 @@ struct AppearanceTab: View {
                         Text(settings.t("settingsThumb"))
                             .fixedSize()
                         Slider(value: $settings.thumbSize, in: 100...320, step: 20)
+                            .frame(minWidth: 240, maxWidth: .infinity)
                         Text("\(Int(settings.thumbSize)) px")
                             .monospacedDigit()
                             .frame(width: 60, alignment: .trailing)
@@ -64,6 +65,7 @@ struct AppearanceTab: View {
                         Text(settings.t("settingsKeywordSize"))
                             .fixedSize()
                         Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
+                            .frame(minWidth: 240, maxWidth: .infinity)
                         Text("\(Int((settings.keywordScale * 100).rounded()))%")
                             .monospacedDigit()
                             .frame(width: 60, alignment: .trailing)
@@ -87,9 +89,18 @@ struct CopyrightTab: View {
             Section {
                 Toggle(settings.t("settingsCopyrightToggle"), isOn: $settings.copyrightEnabled)
                     .toggleStyle(.switch)
-                TextField("", text: $settings.copyrightText,
-                          prompt: Text(settings.t("settingsCopyrightPlaceholder")))
-                    .disabled(!settings.copyrightEnabled)
+                HStack(spacing: 8) {
+                    TextField("", text: $settings.copyrightText,
+                              prompt: Text(settings.t("settingsCopyrightPlaceholder")))
+                        .disabled(!settings.copyrightEnabled)
+                    // Наглядно: текст введён (галочка) или поле пустое (крестик)
+                    let filled = !settings.copyrightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    Image(systemName: filled ? "checkmark.circle.fill" : "xmark.circle")
+                        .font(.system(size: 17))
+                        .foregroundColor(filled ? Theme.good : Theme.bad)
+                        .opacity(settings.copyrightEnabled ? 1 : 0.35)
+                        .help(filled ? settings.t("copyrightSet") : settings.t("copyrightEmpty"))
+                }
             }
         }
         .formStyle(.grouped)

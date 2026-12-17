@@ -122,7 +122,7 @@ struct MediaRowView: View {
                     .foregroundColor(isSelected ? theme.accent : theme.secondary)
                     .frame(width: Metrics.checkboxWidth)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .help(settings.t("tipSelectFile"))
 
             Image(systemName: item.kind == .video ? "video" : "photo")
@@ -160,7 +160,7 @@ struct MediaRowView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(theme.accent)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .disabled(state.isSaving)
             .help(settings.t("rewrite"))
         }
@@ -195,7 +195,7 @@ struct FieldHeader: View {
                 Button(action: onClear) {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 12))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SoftButtonStyle())
                 .foregroundColor(theme.secondary)
                 .help(settings.t("clearField"))
             }
@@ -248,7 +248,10 @@ struct ThumbnailView: View {
                     .frame(width: size.width, height: size.height)
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
             } else {
-                ProgressView().controlSize(.small)
+                // Тихая заглушка вместо крутящегося индикатора: он перерисовывался бы при каждой прокрутке
+                Image(systemName: item.kind == .video ? "film" : "photo")
+                    .font(.system(size: 22))
+                    .foregroundColor(theme.secondary.opacity(0.45))
             }
         }
         .frame(width: size.width, height: size.height)
@@ -475,7 +478,7 @@ struct KeywordChip: View {
             } label: {
                 Image(systemName: "xmark").font(.system(size: 9 * k, weight: .heavy))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle())
             .foregroundColor(theme.secondary)
             .help(settings.t("tipRemoveKeyword"))
         }

@@ -42,14 +42,14 @@ struct LiquidGlass: ViewModifier {
             // тонкая световая граница
             .overlay(
                 shape.strokeBorder(
-                    LinearGradient(colors: [Color.white.opacity(theme.isDark ? 0.40 : 0.90),
-                                            Color.white.opacity(0.06),
-                                            Color.white.opacity(theme.isDark ? 0.16 : 0.50)],
+                    LinearGradient(colors: [Color.white.opacity(theme.isDark ? 0.30 : 0.70),
+                                            Color.white.opacity(0.04),
+                                            Color.white.opacity(theme.isDark ? 0.12 : 0.40)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 1)
                     .allowsHitTesting(false)
             )
-            .shadow(color: .black.opacity(0.18), radius: 14, x: 0, y: 5)
+            .shadow(color: .black.opacity(0.09), radius: 10, x: 0, y: 3)
     }
 }
 
@@ -57,5 +57,40 @@ extension View {
     /// Стеклянная поверхность (Liquid Glass) со скруглёнными углами
     func liquidGlass(cornerRadius: CGFloat, tint: Double = 0.30) -> some View {
         modifier(LiquidGlass(radius: cornerRadius, tint: tint))
+    }
+}
+
+// MARK: - Лёгкий отклик кнопок: наведение и нажатие
+
+/// Для кнопок-иконок и мелких кнопок без рамки: при наведении появляется мягкая подсветка,
+/// при нажатии — чуть ярче и кнопка слегка сжимается.
+struct SoftButtonStyle: ButtonStyle {
+    var radius: CGFloat = Metrics.rButtonCompact
+
+    func makeBody(configuration: Configuration) -> some View {
+        SoftButtonBody(configuration: configuration, radius: radius)
+    }
+}
+
+private struct SoftButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let radius: CGFloat
+    @Environment(\.theme) var theme
+    @Environment(\.isEnabled) var isEnabled
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .background(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .fill(theme.accent.opacity(configuration.isPressed ? 0.28 : (hovering && isEnabled ? 0.14 : 0)))
+                    .padding(-3)
+            )
+            .scaleEffect(configuration.isPressed ? 0.93 : 1)
+            .opacity(isEnabled ? 1 : 0.4)
+            .onHover { hovering = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }

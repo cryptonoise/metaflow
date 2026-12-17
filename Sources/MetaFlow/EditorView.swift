@@ -97,7 +97,7 @@ struct EditorView: View {
                 .keyboardShortcut(.rightArrow, modifiers: .command)
                 .help(settings.t("tipNext"))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SoftButtonStyle(radius: Metrics.rButton))
             .foregroundColor(theme.text)
             .background(theme.field)
             .overlay(RoundedRectangle(cornerRadius: Metrics.rButton).stroke(theme.border, lineWidth: 1))
@@ -247,7 +247,7 @@ struct ZoomableImageView: View {
                 .font(.system(size: 17))
                 .frame(width: 30, height: 26)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SoftButtonStyle())
         .foregroundColor(theme.text)
         .help(tip)
     }
