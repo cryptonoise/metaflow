@@ -82,7 +82,6 @@ struct SmoothScrollEnabler: NSViewRepresentable {
             var next = current + (target - current) * smoothing
             if abs(target - next) < 0.4 { next = target }
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: next))
-            sv.reflectScrolledClip(clip)
             if next == target { stop() }
         }
     }
