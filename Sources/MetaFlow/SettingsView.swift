@@ -15,7 +15,7 @@ struct SettingsView: View {
                 .frame(height: 290)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
-        .frame(width: 540)
+        .frame(width: 600)
     }
 }
 
@@ -54,7 +54,7 @@ struct AppearanceTab: View {
                         Text(settings.t("settingsThumb"))
                             .fixedSize()
                         Slider(value: $settings.thumbSize, in: 100...320, step: 20)
-                            .frame(minWidth: 240, maxWidth: .infinity)
+                            .frame(minWidth: 150, maxWidth: .infinity)
                         Text("\(Int(settings.thumbSize)) px")
                             .monospacedDigit()
                             .frame(width: 60, alignment: .trailing)
@@ -65,7 +65,7 @@ struct AppearanceTab: View {
                         Text(settings.t("settingsKeywordSize"))
                             .fixedSize()
                         Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
-                            .frame(minWidth: 240, maxWidth: .infinity)
+                            .frame(minWidth: 150, maxWidth: .infinity)
                         Text("\(Int((settings.keywordScale * 100).rounded()))%")
                             .monospacedDigit()
                             .frame(width: 60, alignment: .trailing)
@@ -83,6 +83,7 @@ struct AppearanceTab: View {
 
 struct CopyrightTab: View {
     @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
 
     var body: some View {
         Form {
@@ -95,9 +96,9 @@ struct CopyrightTab: View {
                         .disabled(!settings.copyrightEnabled)
                     // Наглядно: текст введён (галочка) или поле пустое (крестик)
                     let filled = !settings.copyrightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    Image(systemName: filled ? "checkmark.circle.fill" : "xmark.circle")
-                        .font(.system(size: 17))
-                        .foregroundColor(filled ? Theme.good : Theme.bad)
+                    Image(systemName: filled ? "checkmark.circle" : "xmark.circle")
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundColor(filled ? theme.accent : theme.secondary.opacity(0.7))
                         .opacity(settings.copyrightEnabled ? 1 : 0.35)
                         .help(filled ? settings.t("copyrightSet") : settings.t("copyrightEmpty"))
                 }

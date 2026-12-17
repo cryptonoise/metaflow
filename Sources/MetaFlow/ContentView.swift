@@ -193,7 +193,7 @@ struct StatusBar: View {
     var body: some View {
         HStack {
             if let n = state.closedNotice {
-                // «111 папка закрыта | Отменить [ 10 ]»
+                // «Папка (имя) закрыта | Отменить (1с)»
                 HStack(spacing: 8) {
                     Text(settings.t("folderClosed", n.name))
                         .foregroundColor(theme.text)
@@ -201,13 +201,12 @@ struct StatusBar: View {
                         .truncationMode(.middle)
                     Text("|").foregroundColor(theme.secondary.opacity(0.6))
                     Button { state.undoCloseFolder() } label: {
-                        Text(settings.t("undoClose")).fontWeight(.semibold)
+                        Text("\(settings.t("undoClose")) (\(n.seconds)\(settings.language == .ru ? "с" : "s"))")
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
                     }
                     .buttonStyle(SoftButtonStyle())
                     .foregroundColor(theme.accent)
-                    Text("[ \(n.seconds) ]")
-                        .monospacedDigit()
-                        .foregroundColor(theme.secondary)
                 }
             }
             if let s = state.status {
@@ -524,6 +523,13 @@ struct QuickToolbar: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
+    /// Если полоса прокрутки постоянная (не накладывается на список), она занимает место справа от карточек;
+    /// строка поиска должна заканчиваться там же, где карточки
+    private var scrollerInset: CGFloat {
+        NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+
     private var selectAllIcon: String {
         if state.allSelected { return "checkmark.square.fill" }
         return state.selectedItems.isEmpty ? "square" : "minus.square.fill"
@@ -555,7 +561,8 @@ struct QuickToolbar: View {
         .background(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous).fill(theme.card.opacity(0.7)))
         .overlay(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous)
             .stroke(theme.border.opacity(0.35), lineWidth: 1))
-        .padding(.horizontal, Metrics.listPadding)
+        .padding(.leading, Metrics.listPadding)
+        .padding(.trailing, Metrics.listPadding + scrollerInset)
         .padding(.top, 2)
         .padding(.bottom, 12)
     }

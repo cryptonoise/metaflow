@@ -53,18 +53,22 @@ struct MetaFlowApp: App {
             AppCommands(state: state, settings: settings)
         }
 
-        Settings {
+        // Окно настроек — обычное окно программы (а не системная сцена Settings): так в меню нет второго
+        // пункта «Settings…» на английском, а название берётся из выбранного языка
+        Window(settings.t("settingsTitle"), id: "settings") {
             SettingsView()
                 .environmentObject(settings)
                 .environment(\.theme, settings.theme)
                 .preferredColorScheme(settings.theme.isDark ? .dark : .light)
         }
+        .windowResizability(.contentSize)
     }
 }
 
 struct AppCommands: Commands {
     @ObservedObject var state: AppState
     @ObservedObject var settings: AppSettings
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -72,10 +76,8 @@ struct AppCommands: Commands {
         }
         // Системный пункт «Settings…» не знает о языке, выбранном в программе, поэтому он заменён своим
         CommandGroup(replacing: .appSettings) {
-            Button(settings.t("settingsMenu")) {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-            }
-            .keyboardShortcut(",")
+            Button(settings.t("settingsMenu")) { openWindow(id: "settings") }
+                .keyboardShortcut(",")
         }
         CommandGroup(replacing: .newItem) {
             Button(settings.t("openFolder")) { state.chooseToOpen() }

@@ -11,6 +11,11 @@ struct MediaRowView: View {
     @Environment(\.theme) var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Карточка сначала рисуется облегчённой (простой текст и блоки без перетаскивания), и только через
+    /// мгновение после остановки на экране в неё подставляются настоящие поля ввода. Так при быстрой прокрутке
+    /// не создаются тяжёлые элементы для карточек, которые тут же уезжают за край.
+    @State private var interactive = false
+
     private var isSelected: Bool { state.selectedIDs.contains(item.id) }
     private var titleColor: Color { item.values.title.count > settings.limitTitle ? Theme.bad : Theme.good }
     private var descColor: Color { item.values.description.count > settings.limitDescription ? Theme.bad : Theme.good }
@@ -34,8 +39,12 @@ struct MediaRowView: View {
                                     hasValue: !item.values.title.isEmpty) {
                             state.clearField(.title, of: item)
                         }
-                        SyncedTextField(item: item, keyPath: \.title, multiline: false) {
-                            state.setTitle($0, for: item)
+                        if interactive {
+                            SyncedTextField(item: item, keyPath: \.title, multiline: false) {
+                                state.setTitle($0, for: item)
+                            }
+                        } else {
+                            StaticField(text: item.values.title, multiline: false) { interactive = true }
                         }
 
                         FieldHeader(title: settings.t("description"), count: item.values.description.count,
@@ -43,8 +52,12 @@ struct MediaRowView: View {
                                     hasValue: !item.values.description.isEmpty) {
                             state.clearField(.description, of: item)
                         }
-                        SyncedTextField(item: item, keyPath: \.description, multiline: true) {
-                            state.setDescription($0, for: item)
+                        if interactive {
+                            SyncedTextField(item: item, keyPath: \.description, multiline: true) {
+                                state.setDescription($0, for: item)
+                            }
+                        } else {
+                            StaticField(text: item.values.description, multiline: true) { interactive = true }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -56,7 +69,11 @@ struct MediaRowView: View {
                             hasValue: kwCount > 0) {
                     state.clearField(.keywords, of: item)
                 }
-                KeywordsEditor(item: item)
+                if interactive {
+                    KeywordsEditor(item: item)
+                } else {
+                    StaticKeywords(item: item) { interactive = true }
+                }
 
                 if let e = item.saveError {
                     Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
@@ -88,6 +105,11 @@ struct MediaRowView: View {
             }
         }
         .contentShape(Rectangle())
+        .task {
+            guard !interactive else { return }
+            try? await Task.sleep(nanoseconds: 160_000_000)
+            if !Task.isCancelled { interactive = true }
+        }
         .appContextMenu(active: !state.menusBlocked) { cardMenu }
     }
 
@@ -293,6 +315,63 @@ struct ThumbnailView: View {
         guard let idx = list.firstIndex(where: { $0 === item }) else { return }
         let next = list.dropFirst(idx + 1).prefix(6).map { $0.url }
         ThumbnailLoader.shared.prefetch(Array(next), width: bucket)
+    }
+}
+
+// MARK: - Облегчённые версии полей (для прокрутки)
+
+/// Внешне и по размеру совпадает с SyncedTextField, но это простой текст
+struct StaticField: View {
+    let text: String
+    let multiline: Bool
+    let activate: () -> Void
+    @Environment(\.theme) var theme
+
+    var body: some View {
+        Text(text.isEmpty ? " " : text)
+            .font(.system(size: 14))
+            .foregroundColor(theme.text)
+            .lineLimit(multiline ? 4 : 1)
+            .multilineTextAlignment(.leading)
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
+            .contentShape(Rectangle())
+            .onTapGesture(perform: activate)
+    }
+}
+
+/// Блок ключевых слов без кнопок и перетаскивания: те же размеры, что у KeywordsEditor
+struct StaticKeywords: View {
+    @ObservedObject var item: MediaItem
+    let activate: () -> Void
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+
+    var body: some View {
+        let k = CGFloat(settings.keywordScale)
+        FlowLayout(spacing: 6 * k) {
+            ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
+                HStack(spacing: 5 * k) {
+                    Text(kw)
+                        .font(.system(size: 13 * k))
+                        .foregroundColor(theme.text)
+                    Image(systemName: "xmark")
+                        .font(.system(size: 9 * k, weight: .heavy))
+                        .foregroundColor(theme.secondary)
+                }
+                .padding(.horizontal, 8 * k)
+                .padding(.vertical, 5 * k)
+                .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact)
+                    .fill(index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip))
+            }
+            Color.clear.frame(width: 160 * k, height: 24 * k)   // место под поле добавления слова
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: activate)
     }
 }
 

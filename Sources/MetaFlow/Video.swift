@@ -151,9 +151,9 @@ struct VideoPreviewView: View {
     @Environment(\.theme) var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Нижняя полоса видна, пока есть активность (движение мыши над видео, перемотка, пуск/пауза),
-    /// и уходит через 5 секунд бездействия
+    /// и уходит через 3 секунды бездействия
     private final class ActivityBox { var last = Date() }
-    private static let idleSeconds: TimeInterval = 5
+    private static let idleSeconds: TimeInterval = 3
     @State private var barVisible = true
     @State private var seeking = false
     @State private var activity = ActivityBox()
