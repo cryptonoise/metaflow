@@ -360,7 +360,7 @@ struct EditorFields: View {
         VStack(alignment: .leading, spacing: 8) {
             FieldHeader(title: settings.t("title"), count: item.values.title.count,
                         limit: settings.limitTitle, color: titleColor,
-                        hasValue: !item.values.title.isEmpty) {
+                        hasValue: !item.values.title.isEmpty, copyText: item.values.title) {
                 state.clearField(.title, of: item)
             }
             SyncedTextField(item: item, keyPath: \.title, multiline: false) {
@@ -369,7 +369,7 @@ struct EditorFields: View {
 
             FieldHeader(title: settings.t("description"), count: item.values.description.count,
                         limit: settings.limitDescription, color: descColor,
-                        hasValue: !item.values.description.isEmpty) {
+                        hasValue: !item.values.description.isEmpty, copyText: item.values.description) {
                 state.clearField(.description, of: item)
             }
             SyncedTextField(item: item, keyPath: \.description, multiline: true) {
@@ -378,7 +378,7 @@ struct EditorFields: View {
 
             FieldHeader(title: settings.t("keywords"), count: kwCount,
                         limit: settings.limitKeywords, color: kwColor,
-                        hasValue: kwCount > 0) {
+                        hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", ")) {
                 state.clearField(.keywords, of: item)
             }
             KeywordsEditor(item: item)
