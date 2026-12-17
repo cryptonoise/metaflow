@@ -852,8 +852,17 @@ final class AppState: ObservableObject {
 
     func askUnsaved(count: Int) -> UnsavedChoice {
         let a = NSAlert()
-        a.messageText = settings.t("unsavedTitle")
-        a.informativeText = settings.t("unsavedMessage", count)
+        // штатные шрифты NSAlert не увеличить, поэтому текст кладём своим блоком
+        a.messageText = ""
+        let head = NSTextField(labelWithString: settings.t("unsavedTitle"))
+        head.font = .boldSystemFont(ofSize: 18)
+        let body = NSTextField(labelWithString: settings.t("unsavedMessage", count))
+        body.font = .systemFont(ofSize: 15)
+        let stack = NSStackView(views: [head, body])
+        stack.orientation = .vertical
+        stack.spacing = 8
+        stack.frame = NSRect(origin: .zero, size: stack.fittingSize)
+        a.accessoryView = stack
         a.addButton(withTitle: settings.t("save"))
         a.addButton(withTitle: settings.t("dontSave"))
         a.addButton(withTitle: settings.t("cancel"))

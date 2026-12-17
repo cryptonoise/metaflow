@@ -118,6 +118,13 @@ struct TickSlider: NSViewRepresentable {
 // MARK: - Copyright
 
 struct CopyrightTab: View {
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private func commit() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { settings.copyrightText = text }
+    }
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
@@ -126,18 +133,26 @@ struct CopyrightTab: View {
             Section {
                 Toggle(settings.t("settingsCopyrightToggle"), isOn: $settings.copyrightEnabled)
                     .toggleStyle(.switch)
-                HStack(spacing: 8) {
-                    TextField("", text: $settings.copyrightText,
-                              prompt: Text(settings.t("settingsCopyrightPlaceholder")))
-                        .disabled(!settings.copyrightEnabled)
-                    // Наглядно: текст введён (галочка) или поле пустое (крестик)
-                    let filled = !settings.copyrightText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    Image(systemName: filled ? "checkmark.circle" : "xmark.circle")
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundColor(filled ? theme.accent : theme.secondary.opacity(0.7))
-                        .opacity(settings.copyrightEnabled ? 1 : 0.35)
-                        .help(filled ? settings.t("copyrightSet") : settings.t("copyrightEmpty"))
+                Group {
+                    if settings.copyrightText.isEmpty {
+                        TextField("", text: $draft, prompt: Text(settings.t("settingsCopyrightPlaceholder")))
+                            .focused($focused)
+                            .onSubmit(commit)
+                            .onChange(of: focused) { if !$0 { commit() } }
+                    } else {
+                        HStack(spacing: 6) {
+                            Text(settings.copyrightText).font(.system(size: 13))
+                            Button { draft = ""; settings.copyrightText = "" } label: {
+                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).fill(theme.chip))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
+                .disabled(!settings.copyrightEnabled)
             }
         }
         .formStyle(.grouped)

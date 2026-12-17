@@ -8,8 +8,8 @@
     <key>CFBundleExecutable</key><string>MetaFlow</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleShortVersionString</key><string>0.17</string>
-    <key>CFBundleVersion</key><string>19</string>
+    <key>CFBundleShortVersionString</key><string>0.18</string>
+    <key>CFBundleVersion</key><string>20</string>
     <key>CFBundleDevelopmentRegion</key><string>ru</string>
     <key>CFBundleLocalizations</key><array><string>ru</string><string>en</string></array>
     <key>LSMinimumSystemVersion</key><string>14.0</string>

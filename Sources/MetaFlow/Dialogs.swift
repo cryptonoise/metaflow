@@ -60,6 +60,22 @@ struct ModalLayer<Content: View>: View {
 // MARK: - Стили полей и кнопок для окон
 
 extension View {
+    /// Рамка с заголовком на линии (fieldset с legend)
+    func fieldset(_ title: String, _ theme: Theme) -> some View {
+        self
+            .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
+            .overlay(alignment: .topLeading) {
+                Text(title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Capsule().fill(theme.field))
+                    .offset(x: 10, y: -10)
+            }
+            .padding(.top, 6)
+    }
+
     /// Текстовое поле без скруглений
     func flatField(_ theme: Theme) -> some View {
         self
@@ -156,27 +172,20 @@ struct FindReplaceView: View {
                     .onSubmit { if canRun { run() } }
             }
 
-            // Область поиска: три галочки в одну строку (три равные колонки)
-            VStack(alignment: .leading, spacing: 10) {
-                Text(settings.t("searchScope")).font(.system(size: 14, weight: .semibold))
+            VStack(alignment: .leading, spacing: 0) {
                 checkRow(
                     (settings.t("scopeTitles"), $inTitles),
                     (settings.t("scopeDescriptions"), $inDescriptions),
                     (settings.t("scopeKeywords"), $inKeywords))
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
+            .fieldset(settings.t("searchScope"), theme)
 
-            // Параметры поиска: те же колонки, галочки стоят ровно под галочками выше
             VStack(alignment: .leading, spacing: 0) {
                 checkRow(
                     (settings.t("matchCase"), $matchCase),
                     (settings.t("wholeWords"), $wholeWords))
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
+            .fieldset(settings.t("options"), theme)
 
             Text(settings.t("replaceTarget", state.findReplaceTargetCount))
                 .font(.system(size: 13))

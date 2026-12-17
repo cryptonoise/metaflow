@@ -23,6 +23,7 @@ struct ContentView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @AppStorage("sidebarWidth") private var sidebarWidth: Double = 250
+    @AppStorage("sidebarHidden") private var sidebarHidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dropTargeted = false
 
@@ -35,8 +36,10 @@ struct ContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             HStack(spacing: 0) {
-                SidebarView()
-                    .frame(width: sidebarWidth)
+                if !sidebarHidden {
+                    SidebarView()
+                        .frame(width: sidebarWidth)
+                }
                 SidebarDivider(width: $sidebarWidth)
                 MainArea()
                     .frame(minWidth: 480)
@@ -98,12 +101,13 @@ struct SidebarDivider: View {
     @Binding var width: Double
     @Environment(\.theme) var theme
     @State private var startWidth: Double?
+    @AppStorage("sidebarHidden") private var hidden = false
 
     var body: some View {
         ZStack {
             Rectangle().fill(theme.border.opacity(0.7)).frame(width: 1)
             // «Ручка» со стрелками влево-вправо: подсказывает, что ширину можно менять
-            Image(systemName: "arrow.left.and.right")
+            Image(systemName: hidden ? "arrow.right" : "arrow.left.and.right")
                 .font(.system(size: 9, weight: .bold))
                 .foregroundColor(theme.secondary)
                 .frame(width: 16, height: 38)
@@ -121,12 +125,15 @@ struct SidebarDivider: View {
         .gesture(
             DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { v in
+                    if hidden { return }
                     if startWidth == nil { startWidth = width }
                     width = min(480, max(180, (startWidth ?? width) + Double(v.translation.width)))
                 }
                 .onEnded { _ in startWidth = nil }
         )
-        .help(AppSettings.shared.t("tipResizeSidebar"))
+        // двойной клик скрывает панель, у скрытой хватает одного
+        .onTapGesture(count: hidden ? 1 : 2) { hidden.toggle() }
+        .help(AppSettings.shared.t(hidden ? "tipShowSidebar" : "tipResizeSidebar"))
     }
 }
 
@@ -195,7 +202,9 @@ struct StatusBar: View {
             if let n = state.closedNotice {
                 // «Папка (имя) закрыта | Отменить (1с)»
                 HStack(spacing: 8) {
-                    Text(settings.t("folderClosed", n.name))
+                    (Text(settings.t("folderClosed").components(separatedBy: "%@").first ?? "")
+                        + Text(n.name).bold()
+                        + Text(settings.t("folderClosed").components(separatedBy: "%@").last ?? ""))
                         .foregroundColor(theme.text)
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -445,6 +454,7 @@ struct MainArea: View {
                     } else if state.visibleItems.isEmpty {
                         placeholder(icon: "magnifyingglass", title: settings.t("nothingFound"), text: "")
                     } else {
+                        Rectangle().fill(theme.border).frame(height: 1)
                         ScrollViewReader { proxy in
                             ScrollView {
                                 LazyVStack(spacing: 12) {
