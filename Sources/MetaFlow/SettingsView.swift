@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
@@ -36,8 +37,9 @@ struct AppearanceTab: View {
             Text(title)
                 .lineLimit(1)
                 .fixedSize()
+            Spacer(minLength: 0)
             slider()
-                .frame(maxWidth: .infinity)
+                .frame(width: 206)   // одна длина на любом языке
             value()
                 .monospacedDigit()
                 .frame(minWidth: 54, alignment: .trailing)
@@ -69,12 +71,12 @@ struct AppearanceTab: View {
                 // Подпись занимает ровно столько места, сколько нужно; всё остальное — ползунок
                 VStack(spacing: 12) {
                     sliderRow(icon: "photo", title: settings.t("settingsThumb")) {
-                        Slider(value: $settings.thumbSize, in: 100...320, step: 20)
+                        TickSlider(value: $settings.thumbSize, range: 100...320, step: 20)
                     } value: {
                         Text("\(Int(settings.thumbSize)) px")
                     }
                     sliderRow(icon: "textformat.size", title: settings.t("settingsKeywordSize")) {
-                        Slider(value: $settings.keywordScale, in: 0.8...1.6, step: 0.1)
+                        TickSlider(value: $settings.keywordScale, range: 0.8...1.6, step: 0.1)
                     } value: {
                         Text("\(Int((settings.keywordScale * 100).rounded()))%")
                     }
@@ -84,6 +86,32 @@ struct AppearanceTab: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
+    }
+}
+
+struct TickSlider: NSViewRepresentable {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+
+    func makeNSView(context: Context) -> NSSlider {
+        let s = NSSlider(value: value, minValue: range.lowerBound, maxValue: range.upperBound,
+                         target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        s.numberOfTickMarks = Int(((range.upperBound - range.lowerBound) / step).rounded()) + 1
+        s.allowsTickMarkValuesOnly = true
+        s.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return s
+    }
+    func updateNSView(_ s: NSSlider, context: Context) {
+        context.coordinator.parent = self
+        s.doubleValue = value
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    final class Coordinator: NSObject {
+        var parent: TickSlider
+        init(_ p: TickSlider) { parent = p }
+        @MainActor @objc func changed(_ s: NSSlider) { parent.value = s.doubleValue }
     }
 }
 

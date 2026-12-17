@@ -28,13 +28,6 @@ struct MetadataWindowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(item.url.lastPathComponent)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(theme.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .center)
-
             // Заголовки столбцов (у столбца со значком «?» заголовка нет)
             HStack(spacing: 10) {
                 Color.clear.frame(width: 18, height: 1)

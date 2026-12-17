@@ -78,7 +78,7 @@ struct ContentView: View {
                 ModalLayer(title: settings.t("limitAlertTitle")) { LimitAlertView(entries: violations) }
             }
             if let item = state.metadataItem {
-                ModalLayer(title: settings.t("ctxAllMeta")) { MetadataWindowView(item: item) }
+                ModalLayer(title: settings.t("mdTitle", item.url.lastPathComponent)) { MetadataWindowView(item: item) }
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: state.showToolbarEditor)
@@ -505,7 +505,7 @@ struct MainArea: View {
 
     private func placeholder(icon: String, title: String, text: String) -> some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 46)).foregroundColor(theme.accent.opacity(0.7))
+            Image(systemName: icon).font(.system(size: 72)).foregroundColor(theme.accent.opacity(0.7))
             Text(title).font(.system(size: 17, weight: .semibold))
             if !text.isEmpty {
                 Text(text).foregroundColor(theme.secondary)

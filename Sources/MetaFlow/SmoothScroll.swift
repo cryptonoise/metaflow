@@ -1,6 +1,11 @@
 import SwiftUI
 import AppKit
 
+@MainActor enum ScrollClock {
+    static var last = Date.distantPast
+    static var idle: Bool { Date().timeIntervalSince(last) > 0.25 }
+}
+
 // MARK: - Мягкая прокрутка колесом мыши
 //
 // Тачпад и Magic Mouse прокручивают плавно сами (с инерцией). Обычное колесо мыши в macOS двигает
@@ -16,11 +21,10 @@ struct SmoothScrollEnabler: NSViewRepresentable {
         private var timer: Timer?
         private weak var scrollView: NSScrollView?
         private var target: CGFloat = 0
+        private var lastTick: CFTimeInterval = 0
 
         /// Сколько точек проходит один «щелчок» колеса
-        private let step: CGFloat = 46
-        /// Доля оставшегося пути, проходимая за кадр: меньше — мягче и дольше торможение
-        private let smoothing: CGFloat = 0.14
+        private let step: CGFloat = 60
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -49,6 +53,7 @@ struct SmoothScrollEnabler: NSViewRepresentable {
         }
 
         private func handle(_ event: NSEvent) -> NSEvent? {
+            ScrollClock.last = Date()
             // Тачпад и Magic Mouse (точные дельты) и инерция — как есть
             guard !event.hasPreciseScrollingDeltas, event.momentumPhase == [],
                   let sv = enclosingScrollView, let doc = sv.documentView,
@@ -63,7 +68,10 @@ struct SmoothScrollEnabler: NSViewRepresentable {
 
             if timer == nil { target = clip.bounds.origin.y }
             // событие уже учитывает направление «естественной» прокрутки
-            let delta = event.scrollingDeltaY * step
+            // медленный щелчок даёт дельту около 0.1: считаем его полным шагом, иначе список «ждёт»
+            let d = event.scrollingDeltaY
+            if d == 0 { return nil }
+            let delta = (d < 0 ? -1 : 1) * max(abs(d), 1) * step
             target -= doc.isFlipped ? delta : -delta
             target = min(max(target, minY), maxY)
 
@@ -71,6 +79,8 @@ struct SmoothScrollEnabler: NSViewRepresentable {
                 let t = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in self?.tick() }
                 RunLoop.main.add(t, forMode: .common)
                 timer = t
+                lastTick = CACurrentMediaTime() - 1.0 / 60.0
+                tick()   // движение начинается сразу
             }
             return nil
         }
@@ -79,9 +89,14 @@ struct SmoothScrollEnabler: NSViewRepresentable {
             guard let sv = scrollView else { stop(); return }
             let clip = sv.contentView
             let current = clip.bounds.origin.y
-            var next = current + (target - current) * smoothing
+            // по времени, а не по кадрам: пропущенные кадры не растягивают прокрутку
+            let now = CACurrentMediaTime()
+            var next = current + (target - current) * CGFloat(1 - exp(-(now - lastTick) / 0.05))
+            lastTick = now
+            ScrollClock.last = Date()
             if abs(target - next) < 0.4 { next = target }
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: next))
+            sv.reflectScrolledClipView(clip)
             if next == target { stop() }
         }
     }

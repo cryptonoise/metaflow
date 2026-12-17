@@ -36,7 +36,7 @@ struct MediaRowView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         FieldHeader(title: settings.t("title"), count: item.values.title.count,
                                     limit: settings.limitTitle, color: titleColor,
-                                    hasValue: !item.values.title.isEmpty) {
+                                    hasValue: !item.values.title.isEmpty, copyText: item.values.title) {
                             state.clearField(.title, of: item)
                         }
                         if interactive {
@@ -49,7 +49,7 @@ struct MediaRowView: View {
 
                         FieldHeader(title: settings.t("description"), count: item.values.description.count,
                                     limit: settings.limitDescription, color: descColor,
-                                    hasValue: !item.values.description.isEmpty) {
+                                    hasValue: !item.values.description.isEmpty, copyText: item.values.description) {
                             state.clearField(.description, of: item)
                         }
                         if interactive {
@@ -66,7 +66,7 @@ struct MediaRowView: View {
                 // Ключевые слова — во всю ширину карточки
                 FieldHeader(title: settings.t("keywords"), count: kwCount,
                             limit: settings.limitKeywords, color: kwColor,
-                            hasValue: kwCount > 0) {
+                            hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", ")) {
                     state.clearField(.keywords, of: item)
                 }
                 if interactive {
@@ -97,19 +97,20 @@ struct MediaRowView: View {
         .overlay(RoundedRectangle(cornerRadius: Metrics.rCard).stroke(theme.border.opacity(0.55), lineWidth: 1))
         .overlay(alignment: .leading) {
             if item.isModified {
-                Capsule()
+                RoundedRectangle(cornerRadius: Metrics.rCard)
                     .fill(Theme.warn)
-                    .frame(width: 3)
-                    .padding(.vertical, 12)
-                    .padding(.leading, 4)
+                    .mask(alignment: .leading) { Rectangle().frame(width: 5) }
+                    .allowsHitTesting(false)
             }
         }
         .contentShape(Rectangle())
         .task {
             guard !interactive else { return }
             try? await Task.sleep(nanoseconds: 160_000_000)
+            while !Task.isCancelled && !ScrollClock.idle { try? await Task.sleep(nanoseconds: 120_000_000) }
             if !Task.isCancelled { interactive = true }
         }
+        .onContinuousHover { _ in if !interactive && ScrollClock.idle { interactive = true } }
         .appContextMenu(active: !state.menusBlocked) { cardMenu }
     }
 
@@ -189,6 +190,8 @@ struct MediaRowView: View {
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { state.toggleSelection(item) }
         .background(isSelected ? theme.accent.opacity(theme.isDark ? 0.34 : 0.26) : Color.clear, in: headerShape)
         .background(theme.headerColor, in: headerShape)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isSelected)
@@ -206,28 +209,44 @@ struct FieldHeader: View {
     let limit: Int
     let color: Color
     let hasValue: Bool
+    let copyText: String
     let onClear: () -> Void
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
+    private func icon(_ name: String, _ tip: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: name)
+                .font(.system(size: 11, weight: .bold))
+                .frame(width: 22, height: 18)
+                .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).fill(theme.chip))
+        }
+        .buttonStyle(SoftButtonStyle())
+        .foregroundColor(theme.accent)
+        .disabled(!hasValue)
+        .opacity(hasValue ? 1 : 0.35)
+        .help(tip)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Text(title).font(.system(size: 12, weight: .semibold))
-            if hasValue {
-                Button(action: onClear) {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 12))
-                }
-                .buttonStyle(SoftButtonStyle())
-                .foregroundColor(theme.secondary)
-                .help(settings.t("clearField"))
+            icon("doc.on.doc", settings.t("copyField")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(copyText, forType: .string)
             }
             Spacer()
-            Text("\(count)")
-                .font(.system(size: 12, weight: .bold).monospacedDigit())
-                .foregroundColor(color)
-            Text("/ \(limit)")
-                .font(.system(size: 12).monospacedDigit())
-                .foregroundColor(theme.secondary)
+            icon("xmark", settings.t("clearField"), onClear)
+            Text("|").foregroundColor(theme.border)
+            HStack(spacing: 6) {
+                Text("\(count)")
+                    .font(.system(size: 12, weight: .bold).monospacedDigit())
+                    .foregroundColor(color)
+                Text("/ \(limit)")
+                    .font(.system(size: 12).monospacedDigit())
+                    .foregroundColor(theme.secondary)
+            }
+            .help(settings.t("tipCounter"))
         }
     }
 }
@@ -365,7 +384,11 @@ struct StaticKeywords: View {
                 .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact)
                     .fill(index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip))
             }
-            Color.clear.frame(width: 160 * k, height: 24 * k)   // место под поле добавления слова
+            Text(settings.t("addKeyword"))
+                .font(.system(size: 13 * k))
+                .foregroundColor(theme.secondary)
+                .padding(.leading, 2)
+                .frame(width: 160 * k, height: 24 * k, alignment: .leading)
         }
         .padding(8)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

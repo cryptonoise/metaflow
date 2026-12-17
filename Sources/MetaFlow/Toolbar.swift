@@ -443,7 +443,7 @@ struct ToolbarItemView: View {
     private var isDisabled: Bool {
         switch entry.kind {
         case .findReplace: return state.visibleItems.isEmpty
-        case .append: return state.selectedItems.count < 2
+        case .append: return state.selectedItems.isEmpty
         case .importCSV: return state.isSaving || state.allLoadedItems.isEmpty
         case .exportCSV: return state.visibleItems.isEmpty
         case .clearMeta: return state.selectedItems.isEmpty || state.isSaving
@@ -510,6 +510,7 @@ struct ViewMenuButton: View {
         }
         .buttonStyle(BarButtonStyle(compact: compact))
         .fixedSize()
+        .disabled(state.allLoadedItems.isEmpty)
         .background(MenuAnchor(box: anchor))
         .help(settings.t("tipViewMode"))
     }
