@@ -1,14 +1,31 @@
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: swift build
+      - name: Сборка приложения (Intel и Apple Silicon)
+        env:
+          ARCH_FLAGS: --arch arm64 --arch x86_64
         run: |
           set -o pipefail
-          swift build -c release 2>&1 | tee build.log || {
+          ./build.sh 2>&1 | tee build.log || {
             grep -E 'error:' build.log | sed 's|.*/Sources/MetaFlow/||' | sort -u | head -10 | sed 's/^/::error::/'
             exit 1
           }
+      - name: Релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
+          ZIP="MetaFlow-$V.zip"
+          ditto -c -k --keepParent build/MetaFlow.app "$ZIP"
+          NOTES="Распакуйте и перенесите MetaFlow.app в «Программы». Приложение не нотаризовано Apple: после первой попытки запуска откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть». Для метаданных используется ExifTool (Phil Harvey, https://exiftool.org)."
+          gh release view "v$V" >/dev/null 2>&1 && gh release upload "v$V" "$ZIP" --clobber \
+            || gh release create "v$V" "$ZIP" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA"

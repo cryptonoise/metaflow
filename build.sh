@@ -99,8 +99,8 @@ fi
 echo "▸ ExifTool $(perl "${ET_DIR}/exiftool" -ver)"
 
 # ---------- 2. Сборка ----------
-spin_run "Собираю MetaFlow" swift build -c release
-BIN="$(swift build -c release --show-bin-path)/MetaFlow"
+spin_run "Собираю MetaFlow" swift build -c release ${ARCH_FLAGS:-}
+BIN="$(swift build -c release ${ARCH_FLAGS:-} --show-bin-path)/MetaFlow"
 
 # ---------- 3. Упаковка в .app ----------
 rm -rf "${APP}"
@@ -125,4 +125,4 @@ fi
 spin_run "Подписываю приложение" codesign --force --deep --sign - "${APP}" || true
 
 echo "✓ Готово: ${APP}"
-open "${APP}"
+[ -n "${CI:-}" ] || open "${APP}"
