@@ -69,6 +69,7 @@ final class AppState: ObservableObject {
     }
 
     /// Строка поиска и область поиска (меню у значка лупы)
+    @Published var quickFilter = 0 { didSet { refreshVisible() } }
     @Published var searchText = "" { didSet { refreshVisible() } }
     @Published var searchScope: SearchScope = .all { didSet { refreshVisible() } }
     /// Файлы, показанные в рабочей области: по режиму «Вид», поиску, отсортированные по имени
@@ -228,6 +229,15 @@ final class AppState: ObservableObject {
             list = list.filter { $0.kind == .video }
         case .all, .selected:
             break
+        }
+        let limits = AppSettings.shared
+        switch quickFilter {
+        case 1: list = list.filter { $0.isModified }
+        case 2: list = list.filter { $0.values.keywords.isEmpty }
+        case 3: list = list.filter {
+            $0.values.title.count > limits.limitTitle || $0.values.description.count > limits.limitDescription
+                || $0.values.keywords.count > limits.limitKeywords }
+        default: break
         }
         let terms = searchTerms
         if searchScope != .empty && !terms.isEmpty {

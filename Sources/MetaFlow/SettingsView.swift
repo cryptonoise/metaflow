@@ -17,7 +17,7 @@ struct SettingsView: View {
                 .frame(height: 500)
                 .tabItem { Label(settings.t("tabMenu"), systemImage: "contextualmenu.and.cursorarrow") }
             LimitsTab()
-                .frame(height: 290)
+                .frame(height: 330)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
         .frame(width: 600)
@@ -177,6 +177,7 @@ struct LimitsTab: View {
                     limitRow(settings.t("title"), $settings.limitTitle)
                     limitRow(settings.t("description"), $settings.limitDescription)
                     limitRow(settings.t("keywords"), $settings.limitKeywords)
+                    limitRow(settings.t("duplicates"), $settings.limitDuplicates)
                     Text(settings.t("limitsHint"))
                         .font(.footnote)
                         .foregroundColor(.secondary)
@@ -187,7 +188,7 @@ struct LimitsTab: View {
 
             HStack {
                 Spacer()
-                Button(settings.t("resetLimits")) { settings.resetLimits() }
+                Button(settings.t("resetLimits")) { settings.resetLimits(); settings.limitDuplicates = 4 }
             }
             .padding(.horizontal, 20)
             .padding(.bottom, 14)

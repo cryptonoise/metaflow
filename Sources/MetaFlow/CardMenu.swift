@@ -60,25 +60,59 @@ struct MenuTab: View {
     @AppStorage("cardMenuItems") private var items = CardMenu.items
     @AppStorage("cardMenuTiles") private var tiles = CardMenu.tiles
 
-    private func list(_ value: Binding<String>) -> some View {
-        let ids = value.wrappedValue.components(separatedBy: ",")
-        return ForEach(Array(ids.enumerated()), id: \.offset) { _, id in
-            Label(settings.t(CardMenu.names[id] ?? id), systemImage: "line.3.horizontal")
-        }
-        .onMove { from, to in
-            var moved = ids
-            moved.move(fromOffsets: from, toOffset: to)
-            value.wrappedValue = moved.joined(separator: ",")
+    private func move(_ value: Binding<String>, _ kind: String, _ dropped: [String], to: Int) -> Bool {
+        let p = (dropped.first ?? "").split(separator: ":")
+        guard p.count == 2, p[0] == kind, let from = Int(p[1]) else { return false }
+        var ids = value.wrappedValue.components(separatedBy: ",")
+        ids.insert(ids.remove(at: from), at: to)
+        value.wrappedValue = ids.joined(separator: ",")
+        return true
+    }
+
+    private var group: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(settings.t("copyGroup")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
+                ForEach(Array(tiles.components(separatedBy: ",").enumerated()), id: \.element) { i, id in
+                    VStack(spacing: 4) {
+                        Image(systemName: ["title": "textformat", "description": "text.alignleft", "keywords": "tag"][id] ?? "doc")
+                        Text(settings.t(CardMenu.names[id] ?? id)).font(.system(size: 11))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .draggable("t:\(i)")
+                    .dropDestination(for: String.self) { d, _ in move($tiles, "t", d, to: i) }
+                }
+            }
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(spacing: 10) {
             Text(settings.t("menuDragHint")).foregroundColor(.secondary)
-            List {
-                Section { list($items) }
-                Section(settings.t("copyGroup")) { list($tiles) }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(items.components(separatedBy: ",").enumerated()), id: \.offset) { i, id in
+                    Group {
+                        if id == "sep" {
+                            Divider().frame(height: 11)
+                        } else if id == "group" {
+                            group
+                        } else {
+                            Text(settings.t(CardMenu.names[id] ?? id)).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                    .draggable("i:\(i)")
+                    .dropDestination(for: String.self) { d, _ in move($items, "i", d, to: i) }
+                }
             }
+            .padding(.vertical, 6)
+            .frame(width: 250)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .windowBackgroundColor)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.35)))
+            .shadow(radius: 6)
+            Spacer()
         }
         .padding(16)
     }

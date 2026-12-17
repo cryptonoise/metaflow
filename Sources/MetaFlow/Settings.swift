@@ -135,6 +135,9 @@ final class AppSettings: ObservableObject {
     @Published var limitDescription: Int {
         didSet { if limitDescription < 1 { limitDescription = 1 }; d.set(limitDescription, forKey: "limitDescription") }
     }
+    @Published var limitDuplicates = (UserDefaults.standard.object(forKey: "limitDuplicates") as? Int) ?? 4 {
+        didSet { UserDefaults.standard.set(limitDuplicates, forKey: "limitDuplicates") }
+    }
     @Published var limitKeywords: Int {
         didSet { if limitKeywords < 1 { limitKeywords = 1 }; d.set(limitKeywords, forKey: "limitKeywords") }
     }
@@ -315,6 +318,12 @@ struct SettingsSnapshot: Codable {
     var labelPosition: String?
     var keywordScale: Double?
     var viewAll: Bool?
+    var limitDuplicates: Int?
+    var showKeywordNumbers: Bool?
+    var cardMenuItems: String?
+    var cardMenuTiles: String?
+    var editorBottomHeight: Double?
+    var sidebarHidden: Bool?
 }
 
 extension AppSettings {
@@ -339,7 +348,13 @@ extension AppSettings {
             quickLayout: quickLayout,
             labelPosition: labelPosition.rawValue,
             keywordScale: keywordScale,
-            viewAll: UserDefaults.standard.object(forKey: "viewAllFiles") as? Bool ?? true)
+            viewAll: UserDefaults.standard.object(forKey: "viewAllFiles") as? Bool ?? true,
+            limitDuplicates: limitDuplicates,
+            showKeywordNumbers: UserDefaults.standard.object(forKey: "showKeywordNumbers") as? Bool,
+            cardMenuItems: UserDefaults.standard.object(forKey: "cardMenuItems") as? String,
+            cardMenuTiles: UserDefaults.standard.object(forKey: "cardMenuTiles") as? String,
+            editorBottomHeight: UserDefaults.standard.object(forKey: "editorBottomHeight") as? Double,
+            sidebarHidden: UserDefaults.standard.object(forKey: "sidebarHidden") as? Bool)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try enc.encode(snap)
@@ -353,6 +368,12 @@ extension AppSettings {
         if let v = s.theme, Theme.all.contains(where: { $0.id == v }) { themeID = v }
         if let v = s.copyrightEnabled { copyrightEnabled = v }
         if let v = s.copyrightText { copyrightText = v }
+        if let v = s.limitDuplicates { limitDuplicates = max(1, v) }
+        if let v = s.showKeywordNumbers { UserDefaults.standard.set(v, forKey: "showKeywordNumbers") }
+        if let v = s.cardMenuItems { UserDefaults.standard.set(v, forKey: "cardMenuItems") }
+        if let v = s.cardMenuTiles { UserDefaults.standard.set(v, forKey: "cardMenuTiles") }
+        if let v = s.editorBottomHeight { UserDefaults.standard.set(v, forKey: "editorBottomHeight") }
+        if let v = s.sidebarHidden { UserDefaults.standard.set(v, forKey: "sidebarHidden") }
         if let v = s.limitTitle { limitTitle = max(1, v) }
         if let v = s.limitDescription { limitDescription = max(1, v) }
         if let v = s.limitKeywords { limitKeywords = max(1, v) }
@@ -439,7 +460,7 @@ enum Loc {
         "importCSV": ("Импорт из CSV", "Import from CSV"),
         "importCSVTip": ("Импорт метаданных из CSV-файла (в файлы не сохраняется, пока вы не нажмёте «Сохранить»)", "Import metadata from a CSV file (not written to files until you press Save)"),
         "exportCSV": ("Экспорт в CSV", "Export to CSV"),
-        "exportCSVTip": ("Экспорт метаданных выбранных файлов (или всех файлов папки) в CSV", "Export metadata of the selected files (or all files in the folder) to CSV"),
+        "exportCSVTip": ("Экспорт в CSV: метаданные выбранных файлов (или всех показанных)", "Export to CSV: metadata of the selected (or all shown) files"),
         "clearSelected": ("Очистить метаданные выбранных файлов", "Clear metadata of selected files"),
         "clearConfirmTitle": ("Очистить метаданные для выбранных файлов?", "Clear metadata for the selected files?"),
         "clearConfirmText": ("Файлов: %d. Будут очищены только заголовок, описание, ключевые слова и copyright. Остальные метаданные не затрагиваются. В файлах изменения применятся после нажатия «Сохранить».",
@@ -493,7 +514,7 @@ enum Loc {
         "tabAppearance": ("Оформление", "Appearance"),
         "tabCopyright": ("Copyright", "Copyright"),
         "tabLimits": ("Лимиты", "Limits"),
-        "limitsHint": ("Лимиты влияют на цвет счётчиков: когда значение больше лимита, счётчик становится красным.", "Limits control the counter colors: a counter turns red when the value exceeds its limit."),
+        "limitsHint": ("Выше лимита счётчик становится красным. «Дубли»: сколько раз одно слово может повторяться в ключевых словах и фразах.", "A counter turns red above its limit. Duplicates: how many times a word may repeat across keywords and phrases."),
         "resetLimits": ("Сбросить по умолчанию", "Reset to defaults"),
         "aboutApp": ("О программе…", "About…"),
         "copyGroup": ("Копировать", "Copy"),
@@ -513,6 +534,12 @@ enum Loc {
         "infoAudioCodec": ("Аудиокодек", "Audio codec"),
         "infoResolution": ("Разрешение", "Resolution"),
         "infoFrameRate": ("Фреймрейт", "Frame rate"),
+        "duplicates": ("Дубли", "Duplicates"),
+        "filterAll": ("Все", "All"),
+        "filterModified": ("Изменённые", "Modified"),
+        "filterNoKeywords": ("Без ключей", "No keywords"),
+        "filterOver": ("Сверх лимита", "Over limit"),
+        "tipFilter": ("Быстрый фильтр списка файлов", "Quick file list filter"),
         "tipShowSidebar": ("Показать сайдбар", "Show the sidebar"),
         "options": ("Опции", "Options"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара. Двойной клик скроет его", "Drag to resize the sidebar. Double-click to hide it"),

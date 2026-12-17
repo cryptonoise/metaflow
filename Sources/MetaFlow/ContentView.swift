@@ -449,30 +449,15 @@ struct MainArea: View {
             } else {
                 VStack(spacing: 0) {
                     QuickToolbar()
+                    FilterChips()
                     if state.baseItems.isEmpty {
                         emptyState
                     } else if state.visibleItems.isEmpty {
                         placeholder(icon: "magnifyingglass", title: settings.t("nothingFound"), text: "")
                     } else {
                         Rectangle().fill(theme.border).frame(height: 1)
-                        ScrollViewReader { proxy in
-                            ScrollView {
-                                LazyVStack(spacing: 12) {
-                                    ForEach(state.visibleItems) { item in
-                                        MediaRowView(item: item)
-                                    }
-                                }
-                                .padding(.horizontal, Metrics.listPadding)
-                                .padding(.top, 2)
-                                .padding(.bottom, Metrics.listPadding + 4)
-                                .background(SmoothScrollEnabler())
-                            }
-                            .onChange(of: state.scrollRequest) { _, request in
-                                if let r = request {
-                                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(r.id, anchor: .top) }
-                                }
-                            }
-                        }
+                        CardTable(state: state, settings: settings, theme: theme,
+                                  items: state.visibleItems, scrollTo: state.scrollRequest?.id)
                     }
                 }
             }

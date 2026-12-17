@@ -385,7 +385,8 @@ struct StaticKeywords: View {
         let k = CGFloat(settings.keywordScale)
         FlowLayout(spacing: 6 * k) {
             ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
-                ChipBody(keyword: kw, index: index)
+                ChipBody(keyword: kw, index: index,
+                         duplicate: Duplicates.flagged(item.values.keywords, limit: settings.limitDuplicates).contains(kw))
                     .allowsHitTesting(false)
             }
             Text(settings.t("addKeyword"))
@@ -570,7 +571,8 @@ struct KeywordChip: View {
     @Environment(\.theme) var theme
 
     var body: some View {
-        ChipBody(keyword: keyword, index: index) { state.removeKeyword(keyword, from: item) }
+        ChipBody(keyword: keyword, index: index,
+                 duplicate: Duplicates.flagged(item.values.keywords, limit: settings.limitDuplicates).contains(keyword)) { state.removeKeyword(keyword, from: item) }
         .onDrag {
             state.draggingToolbar = nil
             state.draggingKeyword = (item, keyword)
@@ -636,6 +638,7 @@ struct EndDropDelegate: DropDelegate {
 struct ChipBody: View {
     let keyword: String
     let index: Int
+    var duplicate = false
     var onRemove: (() -> Void)? = nil
     @AppStorage("showKeywordNumbers") private var numbers = true
     @EnvironmentObject var settings: AppSettings
@@ -667,7 +670,8 @@ struct ChipBody: View {
         }
         .foregroundColor(theme.text)
         .frame(height: 26 * k)
-        .background(index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip)
+        .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(Theme.bad, lineWidth: duplicate ? 2 : 0))
+        .background(duplicate ? Theme.bad.opacity(0.45) : index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip)
         .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
     }
 }
