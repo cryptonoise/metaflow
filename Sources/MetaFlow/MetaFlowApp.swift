@@ -107,13 +107,19 @@ func showAboutPanel() {
         let exif = await ExifToolService.version() ?? "—"
         let para = NSMutableParagraphStyle()
         para.alignment = .center
-        let credits = NSAttributedString(
-            string: "ExifTool \(exif)\nexiftool.org",
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 11),
-                .foregroundColor: NSColor.secondaryLabelColor,
-                .paragraphStyle: para,
-            ])
+        let ru = AppSettings.shared.language == .ru
+        let credits = NSMutableAttributedString()
+        func add(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight, _ color: NSColor, link: String? = nil) {
+            var a: [NSAttributedString.Key: Any] = [
+                .font: NSFont.systemFont(ofSize: size, weight: weight),
+                .foregroundColor: color, .paragraphStyle: para]
+            if let link, let url = URL(string: link) { a[.link] = url }
+            credits.append(NSAttributedString(string: text, attributes: a))
+        }
+        add(ru ? "Метаданные читает и записывает\n" : "Metadata is read and written by\n", 11, .regular, .secondaryLabelColor)
+        add("ExifTool \(exif)\n", 15, .semibold, .labelColor)
+        add(ru ? "© Phil Harvey\n" : "by Phil Harvey\n", 11, .regular, .secondaryLabelColor)
+        add("exiftool.org", 12, .medium, .linkColor, link: "https://exiftool.org")
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate(ignoringOtherApps: true)
     }
