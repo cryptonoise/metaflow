@@ -90,6 +90,8 @@ struct CardTable: NSViewRepresentable {
         if let target = scrollTo, target != c.scrolled, let row = ids.firstIndex(of: target) {
             c.scrolled = target
             table.scrollRowToVisible(row)
+            // сбрасываем запрос, чтобы повторный клик по той же папке снова прокрутил список
+            DispatchQueue.main.async { [state] in state.scrollRequest = nil; c.scrolled = nil }
         }
     }
 }
