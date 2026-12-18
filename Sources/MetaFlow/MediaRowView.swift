@@ -66,7 +66,7 @@ struct MediaRowView: View {
                 // Ключевые слова — во всю ширину карточки
                 FieldHeader(title: settings.t("keywords"), count: kwCount,
                             limit: settings.limitKeywords, color: kwColor,
-                            hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", "), presetsFor: item) {
+                            hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", ")) {
                     state.clearField(.keywords, of: item)
                 }
                 KeywordsEditor(item: item)
@@ -198,14 +198,7 @@ struct MediaRowView: View {
 
             Spacer(minLength: 8)
 
-            Button { state.rewrite(item) } label: {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(theme.accent)
-            }
-            .buttonStyle(SoftButtonStyle())
-            .disabled(state.isSaving)
-            .help(settings.t("rewrite"))
+            RewriteButton(tip: settings.t("rewrite"), disabled: state.isSaving) { state.rewrite(item) }
         }
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
@@ -230,36 +223,27 @@ struct FieldHeader: View {
     let color: Color
     let hasValue: Bool
     let copyText: String
-    var presetsFor: MediaItem? = nil
     let onClear: () -> Void
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
-    private func icon(_ name: String, _ tip: String, _ action: @escaping () -> Void) -> some View {
+    private func segment(_ name: String, _ tip: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: name)
-                .font(.system(size: 11, weight: .bold))
-                .frame(width: 22, height: 18)
-                .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).fill(theme.chip))
+                .font(.system(size: 11, weight: .semibold))
+                .frame(width: 28, height: 22)
+                .contentShape(Rectangle())
         }
         .buttonStyle(SoftButtonStyle())
-        .foregroundColor(theme.accent)
+        .foregroundColor(theme.secondary)
         .disabled(!hasValue)
-        .opacity(hasValue ? 1 : 0.35)
         .help(tip)
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text(title).font(.system(size: 12, weight: .semibold))
-            icon("doc.on.doc", settings.t("copyField")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(copyText, forType: .string)
-            }
-            if let p = presetsFor { PresetsMenu(item: p) }
             Spacer()
-            icon("xmark", settings.t("clearField"), onClear)
-            Text("|").foregroundColor(theme.border)
             HStack(spacing: 6) {
                 Text("\(count)")
                     .font(.system(size: 12, weight: .bold).monospacedDigit())
@@ -269,6 +253,18 @@ struct FieldHeader: View {
                     .foregroundColor(theme.secondary)
             }
             .help(settings.t("tipCounter"))
+            // Одна капсула из двух кнопок: копировать | очистить поле
+            HStack(spacing: 0) {
+                segment("doc.on.doc", settings.t("copyField")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(copyText, forType: .string)
+                }
+                Rectangle().fill(theme.border.opacity(0.8)).frame(width: 1, height: 14)
+                segment("xmark", settings.t("clearField"), onClear)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rField, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rField, style: .continuous)
+                .stroke(theme.border.opacity(0.8), lineWidth: 1))
         }
     }
 }
@@ -281,35 +277,32 @@ struct ThumbnailView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var image: NSImage?
-    @State private var aspect: CGFloat
 
     init(item: MediaItem) {
         self.item = item
         // Если миниатюра уже в кэше, показываем её сразу, без мигания
         _image = State(initialValue: ThumbnailLoader.shared.cached(item.url, width: Int(AppSettings.shared.thumbSize)))
-        _aspect = State(initialValue: item.aspect ?? 4.0 / 3.0)
     }
 
     private var bucket: Int { Int(settings.thumbSize) }
 
-    /// Размер подстраивается под пропорции превью, а площадь остаётся примерно одинаковой
+    /// Превью всегда квадратное, площадь та же, что задаёт настройка размера превью
     private var boxSize: CGSize {
         let w0 = CGFloat(bucket)
-        let area = w0 * w0 * 0.75
-        let a = min(max(aspect, 0.4), 2.5)
-        return CGSize(width: (area * a).squareRoot().rounded(), height: (area / a).squareRoot().rounded())
+        let side = (w0 * w0 * 0.75).squareRoot().rounded()
+        return CGSize(width: side, height: side)
     }
 
     var body: some View {
         let size = boxSize
         ZStack {
-            RoundedRectangle(cornerRadius: Metrics.rButton).fill(theme.field)
+            RoundedRectangle(cornerRadius: Metrics.rSmallCard, style: .continuous).fill(theme.field)
             if let image {
                 Image(nsImage: image)
                     .resizable()
-                    .scaledToFit()
+                    .scaledToFill()
                     .frame(width: size.width, height: size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: Metrics.rButton))
+                    .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard, style: .continuous))
             } else {
                 // Тихая заглушка вместо крутящегося индикатора: он перерисовывался бы при каждой прокрутке
                 Image(systemName: item.kind == .video ? "film" : "photo")
@@ -346,7 +339,6 @@ struct ThumbnailView: View {
         let a = img.size.width / max(img.size.height, 1)
         if a > 0 {
             item.aspect = a
-            if abs(a - aspect) > 0.001 { aspect = a }
         }
     }
 
@@ -674,5 +666,36 @@ struct ChipBody: View {
         .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(Theme.bad, lineWidth: duplicate ? 2 : 0))
         .background(duplicate ? Theme.bad.opacity(0.45) : index < 10 ? Theme.coral.opacity(theme.isDark ? 0.45 : 0.45) : (theme.isDark ? Color.white.opacity(0.12) : theme.chip))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
+    }
+}
+
+
+// MARK: - Кнопка перезаписи
+
+/// Круглая кнопка с тонким контуром; при наведении контур ярче и появляется заливка
+struct RewriteButton: View {
+    let tip: String
+    let disabled: Bool
+    let action: () -> Void
+    @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(theme.accent)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(theme.accent.opacity(hover && !disabled ? 0.16 : 0)))
+                .overlay(Circle().stroke(theme.accent.opacity(hover && !disabled ? 1 : 0.55), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressStyle())
+        .disabled(disabled)
+        .opacity(disabled ? 0.4 : 1)
+        .onHover { hover = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover)
+        .help(tip)
     }
 }
