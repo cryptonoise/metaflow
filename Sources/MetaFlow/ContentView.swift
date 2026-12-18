@@ -37,8 +37,16 @@ struct ContentView: View {
             }
             HStack(spacing: 0) {
                 if !sidebarHidden {
+                    // Сайдбар — скруглённая панель с теми же отступами, что у панели инструментов
                     SidebarView()
                         .frame(width: sidebarWidth)
+                        .background(theme.sidebar)
+                        .clipShape(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous)
+                            .stroke(theme.border.opacity(0.35), lineWidth: 1))
+                        .padding(.leading, Metrics.listPadding)
+                        .padding(.top, 2)
+                        .padding(.bottom, 10)
                 }
                 SidebarDivider(width: $sidebarWidth)
                 MainArea()
@@ -105,7 +113,6 @@ struct SidebarDivider: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(theme.border.opacity(0.7)).frame(width: 1)
             // «Ручка» со стрелками влево-вправо: подсказывает, что ширину можно менять
             Image(systemName: hidden ? "arrow.right" : "arrow.left.and.right")
                 .font(.system(size: 9, weight: .bold))
@@ -115,7 +122,7 @@ struct SidebarDivider: View {
                 .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
                 .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(theme.border, lineWidth: 1))
         }
-        .frame(width: 22)
+        .frame(width: 20)
         .frame(maxHeight: .infinity)
         .background(theme.sidebar.opacity(0.01))
         .contentShape(Rectangle())
@@ -454,7 +461,9 @@ struct MainArea: View {
                     } else if state.visibleItems.isEmpty {
                         placeholder(icon: "magnifyingglass", title: settings.t("nothingFound"), text: "")
                     } else {
-                        Rectangle().fill(theme.border).frame(height: 1)
+                        Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1)
+                            .padding(.leading, Metrics.listPadding)
+                            .padding(.trailing, 4)
                         ScrollViewReader { proxy in
                             ScrollView {
                                 LazyVStack(spacing: 12) {

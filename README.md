@@ -8,7 +8,7 @@
 Заголовок · Описание · Ключевые слова · Copyright — для фото и видео, в одном окне.
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.33-19B5C9?style=for-the-badge" alt="version">
+  <img src="https://img.shields.io/badge/version-0.34-19B5C9?style=for-the-badge" alt="version">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS">
   <img src="https://img.shields.io/badge/Swift-5.9-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift">
   <img src="https://img.shields.io/badge/SwiftUI-native-0A84FF?style=for-the-badge" alt="SwiftUI">
