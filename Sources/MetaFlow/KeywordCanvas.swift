@@ -9,7 +9,8 @@ final class KeywordCanvas: NSView, NSDraggingSource {
     var item: MediaItem?
     var state: AppState?
     var keywords: [String] = []
-    var dups = Set<String>()
+    /// Повторяющиеся слова (в единственном числе): они подчёркиваются волнистой линией
+    var repeated = Set<String>()
     var k: CGFloat = 1
     var numbers = true
     var spell = true
@@ -83,12 +84,11 @@ final class KeywordCanvas: NSView, NSDraggingSource {
         let numFont = NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)
         for (i, r) in rects.enumerated() where r.intersects(dirty) {
             let kw = keywords[i]
-            let isDup = dups.contains(kw)
             let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            (isDup ? bad.withAlphaComponent(0.45) : (i < 10 ? coral.withAlphaComponent(0.45)
-                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor))).setFill()
+            (i < 10 ? coral.withAlphaComponent(0.45)
+                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor)).setFill()
             r.fill()
             let x = r.minX + leading
             if numbers {
@@ -107,18 +107,25 @@ final class KeywordCanvas: NSView, NSDraggingSource {
                 attrs[.underlineColor] = NSColor.red
             }
             let t = kw as NSString
-            t.draw(at: NSPoint(x: x, y: r.midY - t.size(withAttributes: attrs).height / 2), withAttributes: attrs)
+            let ts = t.size(withAttributes: attrs)
+            let ty = r.midY - ts.height / 2
+            t.draw(at: NSPoint(x: x, y: ty), withAttributes: attrs)
+            if Duplicates.hasRepeated(kw, in: repeated) {
+                var off: CGFloat = 0
+                for tok in Duplicates.tokens(kw) {
+                    let w = (tok.text as NSString).size(withAttributes: attrs).width
+                    if tok.word && Duplicates.isRepeated(tok.text, in: repeated) {
+                        drawWave(x: x + off, width: w, y: ty + ts.height - 1)
+                    }
+                    off += w
+                }
+            }
             let xr = NSRect(x: r.maxX - xWidth, y: r.minY, width: xWidth, height: r.height)
             let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy), .foregroundColor: textColor.withAlphaComponent(0.65)]
             let xs = "✕" as NSString
             let sz = xs.size(withAttributes: xa)
             xs.draw(at: NSPoint(x: xr.midX - sz.width / 2, y: xr.midY - sz.height / 2), withAttributes: xa)
             NSGraphicsContext.restoreGraphicsState()
-            if isDup {
-                bad.setStroke()
-                path.lineWidth = 2
-                path.stroke()
-            }
         }
         // полоска места вставки при перетаскивании
         if let d = dropIndex, !rects.isEmpty {
@@ -127,6 +134,23 @@ final class KeywordCanvas: NSView, NSDraggingSource {
             NSColor.controlAccentColor.setFill()
             NSBezierPath(roundedRect: NSRect(x: x, y: r.minY, width: 3, height: r.height), xRadius: 1.5, yRadius: 1.5).fill()
         }
+    }
+
+    /// Красная волнистая линия под повторяющимся словом
+    private func drawWave(x: CGFloat, width: CGFloat, y: CGFloat) {
+        let p = NSBezierPath()
+        let step = 2 * k
+        var cx = x
+        var low = false
+        p.move(to: NSPoint(x: cx, y: y))
+        while cx < x + width {
+            cx = min(cx + step, x + width)
+            low.toggle()
+            p.line(to: NSPoint(x: cx, y: low ? y + 1.8 * k : y))
+        }
+        bad.setStroke()
+        p.lineWidth = 1
+        p.stroke()
     }
 
     // MARK: Мышь
@@ -217,7 +241,7 @@ struct KeywordCanvasView: NSViewRepresentable {
         v.item = item
         v.state = state
         v.keywords = kw
-        v.dups = Duplicates.flagged(kw, limit: settings.limitDuplicates)
+        v.repeated = Duplicates.repeatedStems(kw, limit: settings.limitDuplicates)
         v.k = scale
         v.numbers = numbers
         v.spell = spell

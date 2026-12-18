@@ -169,6 +169,42 @@ enum Duplicates {
         return w
     }
 
+    /// Слова (в единственном числе), которые встречаются больше limit раз в разных фразах
+    static func repeatedStems(_ keywords: [String], limit: Int) -> Set<String> {
+        var count: [String: Int] = [:]
+        for kw in keywords {
+            let words = Set(tokens(kw).filter { $0.word }.map { $0.text.lowercased() }
+                .filter { !skip.contains($0) }.map(stem))
+            for w in words { count[w, default: 0] += 1 }
+        }
+        return Set(count.filter { $0.value > limit }.map(\.key))
+    }
+
+    /// Фраза разбивается на слова и разделители (разделители нужны, чтобы собрать фразу обратно без потерь)
+    static func tokens(_ s: String) -> [(text: String, word: Bool)] {
+        var out: [(text: String, word: Bool)] = []
+        var cur = ""
+        var curWord = false
+        for ch in s {
+            let isWord = ch.isLetter || ch.isNumber
+            if cur.isEmpty || isWord == curWord { cur.append(ch); curWord = isWord }
+            else { out.append((cur, curWord)); cur = String(ch); curWord = isWord }
+        }
+        if !cur.isEmpty { out.append((cur, curWord)) }
+        return out
+    }
+
+    /// Это слово из повторяющихся?
+    static func isRepeated(_ word: String, in stems: Set<String>) -> Bool {
+        let w = word.lowercased()
+        return !skip.contains(w) && stems.contains(stem(w))
+    }
+
+    /// Есть ли в фразе хотя бы одно повторяющееся слово
+    static func hasRepeated(_ phrase: String, in stems: Set<String>) -> Bool {
+        !stems.isEmpty && tokens(phrase).contains { $0.word && isRepeated($0.text, in: stems) }
+    }
+
     /// Фразы, в которых есть слово, повторяющееся больше limit раз
     static func flagged(_ keywords: [String], limit: Int) -> Set<String> {
         let stems = keywords.map { kw in

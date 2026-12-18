@@ -383,10 +383,10 @@ struct StaticKeywords: View {
 
     var body: some View {
         let k = CGFloat(settings.keywordScale)
+        let repeated = Duplicates.repeatedStems(item.values.keywords, limit: settings.limitDuplicates)
         FlowLayout(spacing: 6 * k) {
             ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
-                ChipBody(keyword: kw, index: index,
-                         duplicate: Duplicates.flagged(item.values.keywords, limit: settings.limitDuplicates).contains(kw))
+                ChipBody(keyword: kw, index: index, repeated: repeated)
                     .allowsHitTesting(false)
             }
             Text(settings.t("addKeyword"))
@@ -563,7 +563,7 @@ struct KeywordChip: View {
 
     var body: some View {
         ChipBody(keyword: keyword, index: index,
-                 duplicate: Duplicates.flagged(item.values.keywords, limit: settings.limitDuplicates).contains(keyword)) { state.removeKeyword(keyword, from: item) }
+                 repeated: Duplicates.repeatedStems(item.values.keywords, limit: settings.limitDuplicates)) { state.removeKeyword(keyword, from: item) }
         .onDrag {
             state.draggingToolbar = nil
             state.draggingKeyword = (item, keyword)
@@ -629,7 +629,7 @@ struct EndDropDelegate: DropDelegate {
 struct ChipBody: View {
     let keyword: String
     let index: Int
-    var duplicate = false
+    var repeated: Set<String> = []
     var onRemove: (() -> Void)? = nil
     @AppStorage("showKeywordNumbers") private var numbers = true
     @AppStorage("spellCheck") private var spell = true
@@ -646,9 +646,7 @@ struct ChipBody: View {
                     .frame(maxHeight: .infinity)
                     .background(Color.black.opacity(theme.isDark ? 0.3 : 0.12))
             }
-            Text(keyword)
-                .font(.system(size: 13 * k))
-                .underline(spell && Spell.wrong(keyword), pattern: .dot, color: .red)
+            KeywordText(keyword: keyword, repeated: repeated, spellWrong: spell && Spell.wrong(keyword), size: 13 * k)
                 .padding(.horizontal, 7 * k)
             Button { onRemove?() } label: {
                 Image(systemName: "xmark")
@@ -663,12 +661,55 @@ struct ChipBody: View {
         }
         .foregroundColor(theme.text)
         .frame(height: 26 * k)
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(Theme.bad, lineWidth: duplicate ? 2 : 0))
-        .background(duplicate ? Theme.bad.opacity(0.45) : index < 10 ? Theme.coral.opacity(theme.isDark ? 0.45 : 0.45) : (theme.isDark ? Color.white.opacity(0.12) : theme.chip))
+        .background(index < 10 ? Theme.coral.opacity(theme.isDark ? 0.45 : 0.45) : (theme.isDark ? Color.white.opacity(0.12) : theme.chip))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
     }
 }
 
+
+/// Текст слова; повторяющиеся слова подчёркнуты красной волнистой линией (цвет фона блока не меняется)
+struct KeywordText: View {
+    let keyword: String
+    let repeated: Set<String>
+    let spellWrong: Bool
+    let size: CGFloat
+
+    var body: some View {
+        if Duplicates.hasRepeated(keyword, in: repeated) {
+            HStack(spacing: 0) {
+                ForEach(Array(Duplicates.tokens(keyword).enumerated()), id: \.offset) { _, t in
+                    let wavy = t.word && Duplicates.isRepeated(t.text, in: repeated)
+                    Text(t.text)
+                        .font(.system(size: size))
+                        .underline(spellWrong, pattern: .dot, color: .red)
+                        .overlay(alignment: .bottom) {
+                            if wavy { WavyLine().stroke(Theme.bad, lineWidth: 1).frame(height: 2).offset(y: 1) }
+                        }
+                }
+            }
+        } else {
+            Text(keyword)
+                .font(.system(size: size))
+                .underline(spellWrong, pattern: .dot, color: .red)
+        }
+    }
+}
+
+struct WavyLine: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let step: CGFloat = 2
+        var x = r.minX
+        var low = false
+        p.move(to: CGPoint(x: x, y: r.minY))
+        while x < r.maxX {
+            x = min(x + step, r.maxX)
+            low.toggle()
+            p.addLine(to: CGPoint(x: x, y: low ? r.maxY : r.minY))
+        }
+        return p
+    }
+}
 
 // MARK: - Кнопка перезаписи
 
