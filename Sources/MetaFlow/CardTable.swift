@@ -22,6 +22,10 @@ struct FilterChips: View {
         settings.t(["filterAll", "filterModified", "filterEmpty", "filterNoKeywordsFull", "filterOver", "filterPhoto", "filterVideo"][f.rawValue])
     }
 
+    private func icon(_ f: F) -> String {
+        ["line.3.horizontal.decrease.circle", "pencil", "circle.dashed", "number", "exclamationmark.triangle", "photo", "video"][f.rawValue]
+    }
+
     private func choose(_ f: F) {
         state.searchScope = [.empty: .empty, .photo: .photo, .video: .video][f] ?? .all
         state.quickFilter = [F.modified: 1, .noKeywords: 2, .over: 3][f] ?? 0
@@ -45,17 +49,30 @@ struct FilterChips: View {
                 .buttonStyle(.plain)
                 .help(settings.t("tipFilterMenu"))
                 .popover(isPresented: $open, arrowEdge: .bottom) {
-                    // в списке нет выбранного фильтра: он уже показан на чипе
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(F.allCases.filter { $0 != current }, id: \.self) { f in
-                            HoverRow(action: { choose(f); open = false }) {
-                                Text(title(f)).font(.system(size: 12, weight: .semibold))
+                    // в списке нет выбранного фильтра: он уже показан на чипе;
+                    // «Фото» и «Видео» стоят отдельной группой
+                    let rest = F.allCases.filter { $0 != current }
+                    VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(rest.filter { $0 != .photo && $0 != .video }, id: \.self) { f in
+                                FilterMenuRow(icon: icon(f), title: title(f)) { choose(f); open = false }
                             }
                         }
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(rest.filter { $0 == .photo || $0 == .video }, id: \.self) { f in
+                                FilterMenuRow(icon: icon(f), title: title(f)) { choose(f); open = false }
+                            }
+                        }
+                        .padding(3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: Metrics.rSmallCard, style: .continuous)
+                            .fill(theme.chip.opacity(0.45)))
+                        .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard, style: .continuous)
+                            .stroke(theme.border.opacity(0.35), lineWidth: 1))
                     }
-                    .padding(10)
-                    .frame(minWidth: 210)
-                    .background(theme.card.opacity(1))
+                    .padding(8)
+                    .frame(minWidth: 220)
+                    .background(theme.card.opacity(0.86))
                 }
 
             Divider().frame(height: 20)
@@ -68,6 +85,41 @@ struct FilterChips: View {
             }
         }
         .fixedSize()
+    }
+}
+
+/// Пункт меню фильтров: значок в мягкой плитке слева, подсветка при наведении
+struct FilterMenuRow: View {
+    let icon: String
+    let title: String
+    let action: () -> Void
+    @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(theme.text)
+                    .frame(width: 24, height: 24)
+                    .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact, style: .continuous)
+                        .fill(hover ? theme.accent.opacity(0.28) : theme.chip))
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(theme.text)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Metrics.rButton, style: .continuous)
+                .fill(hover ? theme.accent.opacity(0.14) : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hover = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover)
     }
 }
 
