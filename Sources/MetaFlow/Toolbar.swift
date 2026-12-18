@@ -551,24 +551,9 @@ struct SearchFieldView: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Menu {
-                Picker("", selection: $state.searchScope) {
-                    ForEach(SearchScope.allCases) { scope in
-                        Text(settings.t(scope.titleKey)).tag(scope)
-                    }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium))
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
-                }
-                .foregroundColor(state.searchScope == .all ? theme.secondary : theme.accent)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(theme.secondary)
 
             TextField("", text: $state.searchText, prompt: Text(prompt))
                 .textFieldStyle(.plain)

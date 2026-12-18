@@ -34,21 +34,36 @@ enum Labels {
 struct LabelMenu: View {
     @ObservedObject var item: MediaItem
     @EnvironmentObject var settings: AppSettings
+    @State private var open = false
 
     var body: some View {
-        Menu {
-            Button { item.label = 0 } label: { Label { Text(settings.t("labelNone")) } icon: { Image(nsImage: Labels.dot(0)) } }
-            ForEach(1...6, id: \.self) { i in
-                Button { item.label = i } label: { Label { Text(settings.t("labelColor\(i)")) } icon: { Image(nsImage: Labels.dot(i)) } }
-            }
-        } label: {
+        Button { open.toggle() } label: {
             Image(systemName: item.label == 0 ? "circle" : "circle.fill")
                 .foregroundColor(item.label == 0 ? .secondary : Labels.colors[item.label - 1])
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .buttonStyle(.plain)
         .help(settings.t("tipLabel"))
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(0...6, id: \.self) { i in
+                    Button { item.label = i; open = false } label: {
+                        HStack(spacing: 8) {
+                            Circle().fill(i == 0 ? Color.clear : Labels.colors[i - 1])
+                                .overlay(Circle().stroke(Color.secondary, lineWidth: i == 0 ? 1.2 : 0))
+                                .frame(width: 12, height: 12)
+                            Text(settings.t(i == 0 ? "labelNone" : "labelColor\(i)"))
+                            Spacer(minLength: 12)
+                            if item.label == i { Image(systemName: "checkmark").font(.system(size: 11)) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                }
+            }
+            .padding(6)
+            .frame(minWidth: 170)
+        }
     }
 }
 
