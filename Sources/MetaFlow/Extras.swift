@@ -131,44 +131,10 @@ enum Spell {
     }
 }
 
-// MARK: - Изменения файла на диске в реальном времени
+// MARK: - Изменения файла на диске (проверяются только при сохранении)
 
-@MainActor enum Watch { static var timer: Timer? }
-
-extension AppState {
-    func startWatching() {
-        guard Watch.timer == nil else { return }
-        Watch.timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            Task { @MainActor in await self?.checkDisk() }
-        }
-    }
-
-    private func checkDisk() async {
-        guard !isSaving else { return }
-        let items = allLoadedItems
-        let pairs = items.map { ($0.id, $0.url) }
-        let stamps = await Task.detached { () -> [UUID: Date] in
-            var r: [UUID: Date] = [:]
-            for (id, url) in pairs {
-                if let d = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date { r[id] = d }
-            }
-            return r
-        }.value
-        for item in items {
-            guard let date = stamps[item.id] else { continue }
-            guard let known = item.diskStamp else { item.diskStamp = date; continue }
-            guard known != date, !item.changedOnDisk else { continue }
-            if item.isModified { item.changedOnDisk = true } else { await rereadFromDisk(item) }
-        }
-    }
-
-    func rereadFromDisk(_ item: MediaItem) async {
-        if let all = try? await ExifToolService.read(urls: [item.url]), let m = all[item.url.path] {
-            item.values = m
-            item.saved = m
-            item.pendingClear = false
-        }
-        item.diskStamp = (try? FileManager.default.attributesOfItem(atPath: item.url.path))?[.modificationDate] as? Date
-        item.changedOnDisk = false
+enum FileStamp {
+    static func mtime(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 }

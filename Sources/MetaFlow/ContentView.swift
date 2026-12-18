@@ -450,7 +450,6 @@ struct MainArea: View {
                 VStack(spacing: 0) {
                     QuickToolbar()
                     FilterChips()
-                        .onAppear { state.startWatching() }
                     if state.baseItems.isEmpty {
                         emptyState
                     } else if state.visibleItems.isEmpty {

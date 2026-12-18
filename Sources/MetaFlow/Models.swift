@@ -46,13 +46,13 @@ final class MediaItem: ObservableObject, Identifiable {
     @Published var label = 0 { didSet { Labels.set(url.path, label) } }
     /// Время изменения файла на диске, которое известно программе
     var diskStamp: Date?
-    @Published var changedOnDisk = false
 
     var isModified: Bool { values != saved || pendingClear }
 
     init(url: URL) {
         self.url = url
         self.label = Labels.get(url.path)
+        self.diskStamp = FileStamp.mtime(url)
         let ext = url.pathExtension.lowercased()
         self.kind = (ext == "mov" || ext == "mp4") ? .video : .photo
     }

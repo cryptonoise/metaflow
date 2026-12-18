@@ -827,7 +827,29 @@ final class AppState: ObservableObject {
     }
 
     /// Записывает значения в файлы (независимо от того, менялись они или нет).
-    func writeItems(_ items: [MediaItem]) async -> (ok: Int, failed: Int) {
+    func writeItems(_ requested: [MediaItem]) async -> (ok: Int, failed: Int) {
+        var items = requested
+        // файлы, изменённые вне программы с момента загрузки
+        let conflicts = items.filter { i in
+            if let now = FileStamp.mtime(i.url), let known = i.diskStamp { return now != known }
+            return false
+        }
+        if !conflicts.isEmpty {
+            let a = NSAlert()
+            a.messageText = settings.t("diskTitle")
+            a.informativeText = settings.t("diskMessage") + "\n\n" + conflicts.prefix(5).map(\.url.lastPathComponent).joined(separator: "\n")
+                + (conflicts.count > 5 ? "\n…" : "")
+            a.addButton(withTitle: settings.t("diskOverwrite"))
+            a.addButton(withTitle: settings.t("diskSkip"))
+            a.addButton(withTitle: settings.t("cancel"))
+            switch a.runModal() {
+            case .alertFirstButtonReturn: break
+            case .alertSecondButtonReturn:
+                let skip = Set(conflicts.map(\.id))
+                items.removeAll { skip.contains($0.id) }
+            default: return (0, 0)
+            }
+        }
         isSaving = true
         let busy = beginBusy(settings.t("busyWriting"))
         defer { endBusy(busy) }
@@ -849,8 +871,7 @@ final class AppState: ObservableObject {
                     failed += 1
                 } else {
                     item.saved = job.values
-                    item.diskStamp = (try? FileManager.default.attributesOfItem(atPath: item.url.path))?[.modificationDate] as? Date
-                    item.changedOnDisk = false
+                    item.diskStamp = FileStamp.mtime(item.url)
                     item.pendingClear = false
                     item.saveError = nil
                     ok += 1

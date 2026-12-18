@@ -75,15 +75,6 @@ struct MediaRowView: View {
                     StaticKeywords(item: item) { interactive = true }
                 }
 
-                if item.changedOnDisk {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                        Text(settings.t("diskChanged")).font(.system(size: 12))
-                        Spacer()
-                        Button(settings.t("reread")) { Task { await state.rereadFromDisk(item) } }
-                    }
-                    .foregroundColor(Theme.warn)
-                }
                 if let e = item.saveError {
                     Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
                 }
