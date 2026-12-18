@@ -15,6 +15,23 @@ enum CardMenu {
 final class MenuTileView: NSButton {
     private var run: () -> Void = {}
 
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { setHover(true) }
+    override func mouseExited(with event: NSEvent) { setHover(false) }
+
+    private func setHover(_ on: Bool) {
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.backgroundColor = on ? NSColor.controlAccentColor.cgColor : nil
+        contentTintColor = on ? .white : nil
+        attributedTitle = NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: on ? NSColor.white : NSColor.labelColor])
+    }
+
     convenience init(_ e: MenuEntry, frame: NSRect) {
         self.init(frame: frame)
         run = e.action

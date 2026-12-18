@@ -6,31 +6,60 @@ struct FilterChips: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @AppStorage("filterOrder") private var order = "t0,t1,t2,t3,c1,c2,c3,c4,c5,c6"
+    @State private var over: String?
+
+    private var ids: [String] {
+        let all = "t0,t1,t2,t3,c1,c2,c3,c4,c5,c6".components(separatedBy: ",")
+        let saved = order.components(separatedBy: ",").filter { all.contains($0) }
+        return saved + all.filter { !saved.contains($0) }
+    }
+
+    @ViewBuilder private func chip(_ id: String) -> some View {
+        let n = Int(id.dropFirst()) ?? 0
+        if id.hasPrefix("t") {
+            Button { state.quickFilter = n } label: {
+                Text(settings.t(["filterAll", "filterModified", "filterNoKeywords", "filterOver"][n]))
+                    .font(.system(size: 12, weight: .semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(state.quickFilter == n ? theme.accent.opacity(0.25) : theme.chip))
+            }
+            .buttonStyle(.plain)
+            .help(settings.t("tipFilter"))
+        } else {
+            Button { state.labelFilter = state.labelFilter == n ? 0 : n } label: {
+                Circle().fill(Labels.colors[n - 1]).frame(width: 14, height: 14)
+                    .overlay(Circle().stroke(theme.text, lineWidth: state.labelFilter == n ? 2 : 0))
+            }
+            .buttonStyle(.plain)
+            .help(settings.t("labelColor\(n)"))
+        }
+    }
+
+    private func move(_ dropped: [String], before target: String) -> Bool {
+        guard let id = dropped.first, id != target else { return false }
+        var list = ids
+        guard let from = list.firstIndex(of: id) else { return false }
+        list.remove(at: from)
+        list.insert(id, at: list.firstIndex(of: target) ?? list.count)
+        order = list.joined(separator: ",")
+        return true
+    }
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Array(["filterAll", "filterModified", "filterNoKeywords", "filterOver"].enumerated()), id: \.offset) { i, key in
-                Button { state.quickFilter = i } label: {
-                    Text(settings.t(key))
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Capsule().fill(state.quickFilter == i ? theme.accent.opacity(0.25) : theme.chip))
-                }
-                .buttonStyle(.plain)
-                .help(settings.t("tipFilter"))
+        HStack(spacing: 6) {
+            ForEach(ids, id: \.self) { id in
+                chip(id)
+                    .overlay(alignment: .leading) {
+                        if over == id { Capsule().fill(theme.accent).frame(width: 3, height: 18).offset(x: -5) }
+                    }
+                    .draggable(id)
+                    .dropDestination(for: String.self) { d, _ in over = nil; return move(d, before: id) }
+                        isTargeted: { over = $0 ? id : (over == id ? nil : over) }
             }
-            ForEach(1...6, id: \.self) { i in
-                Button { state.labelFilter = state.labelFilter == i ? 0 : i } label: {
-                    Circle().fill(Labels.colors[i - 1]).frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(theme.text, lineWidth: state.labelFilter == i ? 2 : 0))
-                }
-                .buttonStyle(.plain)
-                .help(settings.t("labelColor\(i)"))
-            }
-            Spacer()
         }
-        .padding(.horizontal, Metrics.listPadding)
-        .padding(.bottom, 8)
+        .fixedSize()
+        .help(settings.t("tipFilterDrag"))
     }
 }
 

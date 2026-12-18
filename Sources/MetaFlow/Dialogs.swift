@@ -60,20 +60,30 @@ struct ModalLayer<Content: View>: View {
 // MARK: - Стили полей и кнопок для окон
 
 extension View {
-    /// Рамка с заголовком на линии (fieldset с legend)
+    /// Классический fieldset: заголовок разрывает серую рамку, без фона
     func fieldset(_ title: String, _ theme: Theme) -> some View {
         self
             .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
-            .overlay(alignment: .topLeading) {
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .padding(.horizontal, 8).padding(.vertical, 2)
-                    .background(Capsule().fill(theme.field))
-                    .offset(x: 10, y: -10)
+            .overlay {
+                RoundedRectangle(cornerRadius: Metrics.rSmallCard)
+                    .stroke(Color.gray.opacity(0.75), lineWidth: 1)
+                    .mask {
+                        Rectangle().overlay(alignment: .topLeading) {
+                            Text(title).font(.system(size: 13, weight: .semibold))
+                                .padding(.horizontal, 6).background(Color.black)
+                                .offset(x: 10, y: -9)
+                                .blendMode(.destinationOut)
+                        }
+                        .compositingGroup()
+                    }
             }
-            .padding(.top, 6)
+            .overlay(alignment: .topLeading) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                    .padding(.horizontal, 6)
+                    .offset(x: 10, y: -9)
+            }
+            .padding(.top, 8)
     }
 
     /// Текстовое поле без скруглений

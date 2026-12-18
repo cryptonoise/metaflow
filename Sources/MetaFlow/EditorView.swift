@@ -9,7 +9,8 @@ struct EditorView: View {
     @Environment(\.theme) var theme
     @State private var image: NSImage?
     @State private var keys: Any?
-    @AppStorage("editorBottomHeight") private var bottom: Double = 260
+    @AppStorage("editorHeight") private var bottom: Double = 0   // 0 — по содержимому
+    @State private var measured: CGFloat = 260
 
     var body: some View {
         Group {
@@ -60,13 +61,18 @@ struct EditorView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .frame(minHeight: 160)
 
-            EditorHeightDivider(height: $bottom)
+            EditorHeightDivider(height: $bottom, current: measured)
 
-            EditorBottom(item: item)
+            EditorBottom(item: item, auto: bottom == 0)
                 .id(item.id)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 10)
-                .frame(height: bottom)
+                .frame(height: bottom == 0 ? nil : bottom)
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { measured = g.size.height }
+                        .onChange(of: g.size.height) { measured = $0 }
+                })
         }
         .task(id: item.id) { await loadPreview(item) }
     }

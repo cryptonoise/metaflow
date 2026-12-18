@@ -6,6 +6,7 @@ import ImageIO
 /// Высота нижней области редактора меняется перетаскиванием
 struct EditorHeightDivider: View {
     @Binding var height: Double
+    var current: CGFloat = 260
     @Environment(\.theme) var theme
     @State private var start: Double?
 
@@ -20,9 +21,10 @@ struct EditorHeightDivider: View {
         .frame(height: 18)
         .contentShape(Rectangle())
         .onHover { if $0 { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+        .onTapGesture(count: 2) { height = 0 }   // двойной клик возвращает адаптивную высоту
         .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { v in
-                if start == nil { start = height }
+                if start == nil { start = height == 0 ? Double(current) : height }
                 height = min(520, max(160, (start ?? height) - Double(v.translation.height)))
             }
             .onEnded { _ in start = nil })
@@ -32,6 +34,7 @@ struct EditorHeightDivider: View {
 /// Вкладки слева: поля, сведения о файле, все метаданные
 struct EditorBottom: View {
     @ObservedObject var item: MediaItem
+    var auto = false
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var tab = 0
@@ -53,13 +56,14 @@ struct EditorBottom: View {
                 }
             }
             if tab == 0 {
-                ScrollView { EditorFields(item: item) }
+                if auto { EditorFields(item: item) } else { ScrollView { EditorFields(item: item) } }
             } else {
                 // ширину столбцов можно менять мышью
                 Table(tab == 1 ? info : all) {
                     TableColumn(settings.t("mdFieldName"), value: \.name)
                     TableColumn(settings.t("mdValue"), value: \.value)
                 }
+                .frame(minHeight: auto ? 260 : 0)
             }
         }
         .task {

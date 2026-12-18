@@ -322,7 +322,7 @@ struct SettingsSnapshot: Codable {
     var showKeywordNumbers: Bool?
     var cardMenuItems: String?
     var cardMenuTiles: String?
-    var editorBottomHeight: Double?
+    var editorHeight: Double?
     var sidebarHidden: Bool?
 }
 
@@ -353,7 +353,7 @@ extension AppSettings {
             showKeywordNumbers: UserDefaults.standard.object(forKey: "showKeywordNumbers") as? Bool,
             cardMenuItems: UserDefaults.standard.object(forKey: "cardMenuItems") as? String,
             cardMenuTiles: UserDefaults.standard.object(forKey: "cardMenuTiles") as? String,
-            editorBottomHeight: UserDefaults.standard.object(forKey: "editorBottomHeight") as? Double,
+            editorHeight: UserDefaults.standard.object(forKey: "editorHeight") as? Double,
             sidebarHidden: UserDefaults.standard.object(forKey: "sidebarHidden") as? Bool)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -372,7 +372,7 @@ extension AppSettings {
         if let v = s.showKeywordNumbers { UserDefaults.standard.set(v, forKey: "showKeywordNumbers") }
         if let v = s.cardMenuItems { UserDefaults.standard.set(v, forKey: "cardMenuItems") }
         if let v = s.cardMenuTiles { UserDefaults.standard.set(v, forKey: "cardMenuTiles") }
-        if let v = s.editorBottomHeight { UserDefaults.standard.set(v, forKey: "editorBottomHeight") }
+        if let v = s.editorHeight { UserDefaults.standard.set(v, forKey: "editorHeight") }
         if let v = s.sidebarHidden { UserDefaults.standard.set(v, forKey: "sidebarHidden") }
         if let v = s.limitTitle { limitTitle = max(1, v) }
         if let v = s.limitDescription { limitDescription = max(1, v) }
@@ -565,6 +565,7 @@ enum Loc {
         "diskMessage": ("С момента загрузки эти файлы были изменены другой программой. Сохранение перезапишет их метаданные.", "These files were modified by another app since they were loaded. Saving will overwrite their metadata."),
         "diskOverwrite": ("Перезаписать", "Overwrite"),
         "diskSkip": ("Пропустить эти файлы", "Skip these files"),
+        "tipFilterDrag": ("Фильтры можно переставлять перетаскиванием", "Drag filters to reorder them"),
         "tipShowSidebar": ("Показать сайдбар", "Show the sidebar"),
         "options": ("Опции", "Options"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара. Двойной клик скроет его", "Drag to resize the sidebar. Double-click to hide it"),
@@ -637,8 +638,8 @@ enum Loc {
         "tbOpenFolder": ("Открыть", "Open"),
         "tbFindReplace": ("Найти и заменить", "Find & Replace"),
         "tbAppend": ("Добавить в конец", "Append"),
-        "tbImportCSV": ("Импорт CSV", "Import CSV"),
-        "tbExportCSV": ("Экспорт CSV", "Export CSV"),
+        "tbImportCSV": ("Импорт из CSV", "Import from CSV"),
+        "tbExportCSV": ("Экспорт в CSV", "Export to CSV"),
         "tbClearMeta": ("Очистить", "Clear"),
         "tbUndo": ("Отменить", "Undo"),
         "tbRedo": ("Повторить", "Redo"),

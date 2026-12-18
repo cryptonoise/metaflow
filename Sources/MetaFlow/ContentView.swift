@@ -449,7 +449,6 @@ struct MainArea: View {
             } else {
                 VStack(spacing: 0) {
                     QuickToolbar()
-                    FilterChips()
                     if state.baseItems.isEmpty {
                         emptyState
                     } else if state.visibleItems.isEmpty {
@@ -562,6 +561,10 @@ struct QuickToolbar: View {
                 .font(.system(size: 12))
                 .foregroundColor(theme.secondary)
                 .fixedSize()
+
+            Divider().frame(height: 20)
+            FilterChips()
+            Divider().frame(height: 20)
 
             // Остальное содержимое панели настраивается (правый клик → «Настроить…»)
             ToolbarBarView(bar: .quick)

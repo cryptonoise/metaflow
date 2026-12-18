@@ -88,7 +88,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
             var x = r.minX
             if numbers {
                 let nw = numWidth(i)
-                NSColor.black.withAlphaComponent(dark ? 0.3 : 0.12).setFill()
+                (dark ? NSColor.white.withAlphaComponent(0.2) : NSColor.black.withAlphaComponent(0.16)).setFill()
                 NSRect(x: x, y: r.minY, width: nw, height: r.height).fill()
                 let s = "\(i + 1)" as NSString
                 let a: [NSAttributedString.Key: Any] = [.font: numFont, .foregroundColor: textColor]
@@ -103,7 +103,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
             let t = kw as NSString
             t.draw(at: NSPoint(x: x + 7 * k, y: r.midY - t.size(withAttributes: attrs).height / 2), withAttributes: attrs)
             let xr = NSRect(x: r.maxX - xWidth, y: r.minY, width: xWidth, height: r.height)
-            (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.gray.withAlphaComponent(0.35)).setFill()
+            (dark ? NSColor.black.withAlphaComponent(0.4) : NSColor.white.withAlphaComponent(0.6)).setFill()
             xr.fill()
             let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy), .foregroundColor: textColor]
             let xs = "✕" as NSString

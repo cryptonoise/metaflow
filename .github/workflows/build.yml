@@ -10,6 +10,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Сборка приложения (Intel и Apple Silicon)
         env:
           ARCH_FLAGS: --arch arm64 --arch x86_64
@@ -26,6 +28,10 @@ jobs:
           V=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
           ZIP="MetaFlow-$V.zip"
           ditto -c -k --keepParent build/MetaFlow.app "$ZIP"
-          NOTES="Распакуйте и перенесите MetaFlow.app в «Программы». Приложение не нотаризовано Apple: после первой попытки запуска откройте Системные настройки → Конфиденциальность и безопасность → «Всё равно открыть». Для метаданных используется ExifTool (Phil Harvey, https://exiftool.org)."
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null | grep -v "^v$V$" || git tag --list 'v*' --sort=-v:refname | grep -v "^v$V$" | head -1)
+          RANGE=${PREV:+$PREV..}HEAD
+          NOTES=$(git log $RANGE --pretty='- %s' | sed -E 's/^- MetaFlow [0-9.]+: /- /' | head -30)
+          [ -n "$NOTES" ] || NOTES="- Исправления и улучшения"
           gh release view "v$V" >/dev/null 2>&1 && gh release upload "v$V" "$ZIP" --clobber \
             || gh release create "v$V" "$ZIP" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA"
+          gh release edit "v$V" --notes "$NOTES"
