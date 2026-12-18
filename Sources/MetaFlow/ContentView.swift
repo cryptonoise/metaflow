@@ -30,6 +30,7 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar()
+                .zIndex(1)   // тень панели инструментов ложится поверх рабочей области целиком
             // Редактор панелей: выезжающая полоса под панелью инструментов (не отдельное окно)
             if state.showToolbarEditor {
                 ToolbarEditorStrip()
@@ -484,7 +485,7 @@ struct MainArea: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.window)
+        // Без своего фона: фон окна уже тот же, а непрозрачный прямоугольник обрезал тень панели инструментов и давал видимый «уголок»
     }
 
     @ViewBuilder
