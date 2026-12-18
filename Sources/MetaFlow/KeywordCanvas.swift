@@ -46,16 +46,19 @@ final class KeywordCanvas: NSView, NSDraggingSource {
     private func width(_ s: String, _ f: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: f]).width }
     private var xWidth: CGFloat { 19 * k }
 
-    private func numWidth(_ i: Int) -> CGFloat {
-        numbers ? width("\(i + 1)", NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)) + 10 * k : 0
+    /// Ширина значка с номером одна для всех слов: рассчитана на 2 цифры (на 3, если слов больше 99)
+    private var pillWidth: CGFloat {
+        let digits = max(2, String(keywords.count).count)
+        return width(String(repeating: "0", count: digits), NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)) + 10 * k
     }
+    private var leading: CGFloat { numbers ? 4 * k + pillWidth + 6 * k : 7 * k }
 
     func layoutChips(width total: CGFloat) -> CGFloat {
         let pad: CGFloat = 8, gap = 6 * k, h = 26 * k
         var x = pad, y = pad
         rects = []
         for (i, kw) in keywords.enumerated() {
-            let w = numWidth(i) + width(kw, font(13)) + 14 * k + xWidth
+            let w = leading + width(kw, font(13)) + 2 * k + xWidth
             if x + w > total - pad && x > pad { x = pad; y += h + gap }
             rects.append(NSRect(x: x, y: y, width: w, height: h))
             x += w + gap
@@ -85,15 +88,16 @@ final class KeywordCanvas: NSView, NSDraggingSource {
             (isDup ? bad.withAlphaComponent(0.45) : (i < 10 ? coral.withAlphaComponent(0.45)
                 : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor))).setFill()
             r.fill()
-            var x = r.minX
+            let x = r.minX + leading
             if numbers {
-                let nw = numWidth(i)
-                (dark ? NSColor.white.withAlphaComponent(0.2) : NSColor.black.withAlphaComponent(0.16)).setFill()
-                NSRect(x: x, y: r.minY, width: nw, height: r.height).fill()
-                let s = "\(i + 1)" as NSString
+                // номер в круглом значке: светлая подложка на светлых темах, тёмная на тёмных
+                let pill = NSRect(x: r.minX + 4 * k, y: r.midY - 10 * k, width: pillWidth, height: 20 * k)
+                (dark ? NSColor.black.withAlphaComponent(0.35) : NSColor.white.withAlphaComponent(0.75)).setFill()
+                NSBezierPath(roundedRect: pill, xRadius: 10 * k, yRadius: 10 * k).fill()
+                let n = "\(i + 1)" as NSString
                 let a: [NSAttributedString.Key: Any] = [.font: numFont, .foregroundColor: textColor]
-                s.draw(at: NSPoint(x: x + 5 * k, y: r.midY - s.size(withAttributes: a).height / 2), withAttributes: a)
-                x += nw
+                let sz = n.size(withAttributes: a)
+                n.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: a)
             }
             var attrs: [NSAttributedString.Key: Any] = [.font: font(13), .foregroundColor: textColor]
             if spell && Spell.wrong(kw) {
@@ -101,11 +105,9 @@ final class KeywordCanvas: NSView, NSDraggingSource {
                 attrs[.underlineColor] = NSColor.red
             }
             let t = kw as NSString
-            t.draw(at: NSPoint(x: x + 7 * k, y: r.midY - t.size(withAttributes: attrs).height / 2), withAttributes: attrs)
+            t.draw(at: NSPoint(x: x, y: r.midY - t.size(withAttributes: attrs).height / 2), withAttributes: attrs)
             let xr = NSRect(x: r.maxX - xWidth, y: r.minY, width: xWidth, height: r.height)
-            (dark ? NSColor.black.withAlphaComponent(0.4) : NSColor.white.withAlphaComponent(0.6)).setFill()
-            xr.fill()
-            let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy), .foregroundColor: textColor]
+            let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy), .foregroundColor: textColor.withAlphaComponent(0.65)]
             let xs = "✕" as NSString
             let sz = xs.size(withAttributes: xa)
             xs.draw(at: NSPoint(x: xr.midX - sz.width / 2, y: xr.midY - sz.height / 2), withAttributes: xa)
