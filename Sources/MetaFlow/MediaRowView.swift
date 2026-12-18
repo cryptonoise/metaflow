@@ -69,11 +69,7 @@ struct MediaRowView: View {
                             hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", "), presetsFor: item) {
                     state.clearField(.keywords, of: item)
                 }
-                if interactive {
-                    KeywordsEditor(item: item)
-                } else {
-                    StaticKeywords(item: item) { interactive = true }
-                }
+                KeywordsEditor(item: item)
 
                 if let e = item.saveError {
                     Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
@@ -548,27 +544,12 @@ struct KeywordInput: NSViewRepresentable {
 
 struct KeywordsEditor: View {
     @ObservedObject var item: MediaItem
-    @EnvironmentObject var state: AppState
-    @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
     var body: some View {
-        let k = CGFloat(settings.keywordScale)
-        FlowLayout(spacing: 6 * k) {
-            ForEach(Array(item.values.keywords.enumerated()), id: \.element) { index, kw in
-                KeywordChip(keyword: kw, index: index, item: item)
-            }
-            KeywordInput(placeholder: settings.t("addKeyword"),
-                         textColor: theme.text,
-                         placeholderColor: theme.secondary,
-                         fontSize: 13 * k,
-                         onAdd: { word in state.addKeywords(word, to: item) })
-                .frame(width: 160 * k, height: 24 * k)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
-        .onDrop(of: [.plainText], delegate: EndDropDelegate(item: item, state: state))
+        KeywordCanvasView(item: item)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Metrics.rField).fill(theme.field))
     }
 }
 

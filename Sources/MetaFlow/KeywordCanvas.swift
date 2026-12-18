@@ -1,0 +1,246 @@
+import SwiftUI
+import AppKit
+
+/// Все ключевые слова карточки рисуются одним NSView: нет сотен SwiftUI-элементов, список листается быстро.
+/// Сохранено: перетаскивание слов, удаление крестиком, номера, подсветка дублей, орфография, поле добавления.
+final class KeywordCanvas: NSView, NSDraggingSource {
+    override var isFlipped: Bool { true }
+
+    var item: MediaItem?
+    var state: AppState?
+    var keywords: [String] = []
+    var dups = Set<String>()
+    var k: CGFloat = 1
+    var numbers = true
+    var spell = true
+    var dark = false
+    var chipColor = NSColor.gray
+    var coral = NSColor.red
+    var bad = NSColor.red
+    var textColor = NSColor.labelColor
+
+    private(set) var rects: [NSRect] = []
+    private var inputRect = NSRect.zero
+    private var dropIndex: Int?
+    private var pressed: (index: Int, onX: Bool)?
+    private var downPoint = NSPoint.zero
+
+    let field = NSTextField()
+    var coordinator: KeywordInput.Coordinator?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.lineBreakMode = .byClipping
+        (field.cell as? NSTextFieldCell)?.isScrollable = true
+        addSubview(field)
+        registerForDraggedTypes([.string])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    // MARK: Раскладка
+
+    private func font(_ size: CGFloat, _ w: NSFont.Weight = .regular) -> NSFont { .systemFont(ofSize: size * k, weight: w) }
+    private func width(_ s: String, _ f: NSFont) -> CGFloat { (s as NSString).size(withAttributes: [.font: f]).width }
+    private var xWidth: CGFloat { 19 * k }
+
+    private func numWidth(_ i: Int) -> CGFloat {
+        numbers ? width("\(i + 1)", NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)) + 10 * k : 0
+    }
+
+    func layoutChips(width total: CGFloat) -> CGFloat {
+        let pad: CGFloat = 8, gap = 6 * k, h = 26 * k
+        var x = pad, y = pad
+        rects = []
+        for (i, kw) in keywords.enumerated() {
+            let w = numWidth(i) + width(kw, font(13)) + 14 * k + xWidth
+            if x + w > total - pad && x > pad { x = pad; y += h + gap }
+            rects.append(NSRect(x: x, y: y, width: w, height: h))
+            x += w + gap
+        }
+        let iw = 160 * k
+        if x + iw > total - pad && x > pad { x = pad; y += h + gap }
+        inputRect = NSRect(x: x, y: y + (h - 24 * k) / 2, width: iw, height: 24 * k)
+        return max(44, y + h + pad)
+    }
+
+    override func layout() {
+        super.layout()
+        _ = layoutChips(width: bounds.width)
+        field.frame = inputRect
+    }
+
+    // MARK: Рисование
+
+    override func draw(_ dirty: NSRect) {
+        let numFont = NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)
+        for (i, r) in rects.enumerated() where r.intersects(dirty) {
+            let kw = keywords[i]
+            let isDup = dups.contains(kw)
+            let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            (isDup ? bad.withAlphaComponent(0.45) : (i < 10 ? coral.withAlphaComponent(0.45)
+                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor))).setFill()
+            r.fill()
+            var x = r.minX
+            if numbers {
+                let nw = numWidth(i)
+                NSColor.black.withAlphaComponent(dark ? 0.3 : 0.12).setFill()
+                NSRect(x: x, y: r.minY, width: nw, height: r.height).fill()
+                let s = "\(i + 1)" as NSString
+                let a: [NSAttributedString.Key: Any] = [.font: numFont, .foregroundColor: textColor]
+                s.draw(at: NSPoint(x: x + 5 * k, y: r.midY - s.size(withAttributes: a).height / 2), withAttributes: a)
+                x += nw
+            }
+            var attrs: [NSAttributedString.Key: Any] = [.font: font(13), .foregroundColor: textColor]
+            if spell && Spell.wrong(kw) {
+                attrs[.underlineStyle] = NSUnderlineStyle.patternDot.rawValue | NSUnderlineStyle.single.rawValue
+                attrs[.underlineColor] = NSColor.red
+            }
+            let t = kw as NSString
+            t.draw(at: NSPoint(x: x + 7 * k, y: r.midY - t.size(withAttributes: attrs).height / 2), withAttributes: attrs)
+            let xr = NSRect(x: r.maxX - xWidth, y: r.minY, width: xWidth, height: r.height)
+            (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.gray.withAlphaComponent(0.35)).setFill()
+            xr.fill()
+            let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy), .foregroundColor: textColor]
+            let xs = "✕" as NSString
+            let sz = xs.size(withAttributes: xa)
+            xs.draw(at: NSPoint(x: xr.midX - sz.width / 2, y: xr.midY - sz.height / 2), withAttributes: xa)
+            NSGraphicsContext.restoreGraphicsState()
+            if isDup {
+                bad.setStroke()
+                path.lineWidth = 2
+                path.stroke()
+            }
+        }
+        // полоска места вставки при перетаскивании
+        if let d = dropIndex, !rects.isEmpty {
+            let r = d < rects.count ? rects[d] : rects[rects.count - 1]
+            let x = d < rects.count ? r.minX - 3 * k : r.maxX + 2 * k
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: NSRect(x: x, y: r.minY, width: 3, height: r.height), xRadius: 1.5, yRadius: 1.5).fill()
+        }
+    }
+
+    // MARK: Мышь
+
+    private func index(at p: NSPoint) -> Int? { rects.firstIndex { $0.insetBy(dx: -3 * k, dy: -3 * k).contains(p) } }
+
+    override func mouseDown(with e: NSEvent) {
+        window?.makeFirstResponder(nil)
+        let p = convert(e.locationInWindow, from: nil)
+        downPoint = p
+        pressed = index(at: p).map { ($0, p.x > rects[$0].maxX - xWidth) }
+    }
+
+    override func mouseUp(with e: NSEvent) {
+        defer { pressed = nil }
+        let p = convert(e.locationInWindow, from: nil)
+        if let pr = pressed, pr.onX, index(at: p) == pr.index, let item, let state {
+            state.removeKeyword(keywords[pr.index], from: item)
+        }
+    }
+
+    override func mouseDragged(with e: NSEvent) {
+        guard let pr = pressed, !pr.onX, let item, let state else { return }
+        let p = convert(e.locationInWindow, from: nil)
+        guard hypot(p.x - downPoint.x, p.y - downPoint.y) > 4 else { return }
+        pressed = nil
+        let kw = keywords[pr.index]
+        state.draggingToolbar = nil
+        state.draggingKeyword = (item, kw)
+        let r = rects[pr.index]
+        let drag = NSDraggingItem(pasteboardWriter: kw as NSString)
+        if let rep = bitmapImageRepForCachingDisplay(in: r) {
+            cacheDisplay(in: r, to: rep)
+            let img = NSImage(size: r.size)
+            img.addRepresentation(rep)
+            drag.setDraggingFrame(r, contents: img)
+        }
+        beginDraggingSession(with: [drag], event: e, source: self)
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { .move }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
+        state?.draggingKeyword = nil
+        dropIndex = nil
+        needsDisplay = true
+    }
+
+    // MARK: Приём перетаскивания (только внутри своей карточки)
+
+    private func track(_ s: NSDraggingInfo) -> NSDragOperation {
+        guard let d = state?.draggingKeyword, d.item === item else { return [] }
+        let p = convert(s.draggingLocation, from: nil)
+        dropIndex = index(at: p) ?? keywords.count
+        needsDisplay = true
+        return .move
+    }
+
+    override func draggingEntered(_ s: NSDraggingInfo) -> NSDragOperation { track(s) }
+    override func draggingUpdated(_ s: NSDraggingInfo) -> NSDragOperation { track(s) }
+    override func draggingExited(_ s: NSDraggingInfo?) { dropIndex = nil; needsDisplay = true }
+
+    override func performDragOperation(_ s: NSDraggingInfo) -> Bool {
+        defer { dropIndex = nil; needsDisplay = true; state?.draggingKeyword = nil }
+        guard let d = state?.draggingKeyword, d.item === item, let item, let state,
+              let from = keywords.firstIndex(of: d.keyword), let to = dropIndex else { return false }
+        var list = keywords
+        let moved = list.remove(at: from)
+        list.insert(moved, at: to > from ? to - 1 : to)
+        if list != keywords { state.setKeywords(list, for: item, coalesce: true) }
+        return true
+    }
+}
+
+struct KeywordCanvasView: NSViewRepresentable {
+    @ObservedObject var item: MediaItem
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+    @AppStorage("showKeywordNumbers") private var numbers = true
+    @AppStorage("spellCheck") private var spell = true
+
+    func makeNSView(context: Context) -> KeywordCanvas { KeywordCanvas(frame: .zero) }
+
+    func updateNSView(_ v: KeywordCanvas, context: Context) {
+        let kw = item.values.keywords
+        let scale = CGFloat(settings.keywordScale)
+        v.item = item
+        v.state = state
+        v.keywords = kw
+        v.dups = Duplicates.flagged(kw, limit: settings.limitDuplicates)
+        v.k = scale
+        v.numbers = numbers
+        v.spell = spell
+        v.dark = theme.isDark
+        v.chipColor = NSColor(theme.chip)
+        v.coral = NSColor(Theme.coral)
+        v.bad = NSColor(Theme.bad)
+        v.textColor = NSColor(theme.text)
+        let proto = KeywordInput(placeholder: settings.t("addKeyword"), textColor: theme.text,
+                                 placeholderColor: theme.secondary, fontSize: 13 * scale,
+                                 onAdd: { [state, item] word in state.addKeywords(word, to: item) })
+        if v.coordinator == nil {
+            v.coordinator = proto.makeCoordinator()
+            v.field.delegate = v.coordinator
+        }
+        v.coordinator?.parent = proto
+        v.field.font = .systemFont(ofSize: 13 * scale)
+        v.field.textColor = NSColor(theme.text)
+        v.field.placeholderAttributedString = NSAttributedString(
+            string: settings.t("addKeyword"),
+            attributes: [.foregroundColor: NSColor(theme.secondary), .font: NSFont.systemFont(ofSize: 13 * scale)])
+        v.needsLayout = true
+        v.needsDisplay = true
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: KeywordCanvas, context: Context) -> CGSize? {
+        let w = proposal.width ?? 400
+        return CGSize(width: w, height: nsView.layoutChips(width: w))
+    }
+}

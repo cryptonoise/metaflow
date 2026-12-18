@@ -131,10 +131,28 @@ enum Spell {
     }
 }
 
-// MARK: - Изменения файла на диске (проверяются только при сохранении)
+// MARK: - Изменения файла на диске: проверка только при сохранении
 
-enum FileStamp {
+extension AppState {
     static func mtime(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    func rereadFromDisk(_ item: MediaItem) async {
+        if let all = try? await ExifToolService.read(urls: [item.url]), let m = all[ExifToolService.normalize(item.url.path)] {
+            item.values = m
+            item.saved = m
+            item.pendingClear = false
+        }
+        item.diskStamp = Self.mtime(item.url)
+        item.changedOnDisk = false
+    }
+
+    /// Файлы, которые изменили вне программы после загрузки или последнего сохранения
+    func conflictedItems(_ items: [MediaItem]) -> [MediaItem] {
+        items.filter { it in
+            guard let known = it.diskStamp, let now = Self.mtime(it.url) else { return false }
+            return now != known
+        }
     }
 }
