@@ -461,9 +461,6 @@ struct MainArea: View {
                     } else if state.visibleItems.isEmpty {
                         placeholder(icon: "magnifyingglass", title: settings.t("nothingFound"), text: "")
                     } else {
-                        Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1)
-                            .padding(.leading, Metrics.listPadding)
-                            .padding(.trailing, 4)
                         ScrollViewReader { proxy in
                             ScrollView {
                                 LazyVStack(spacing: 12) {
@@ -580,10 +577,7 @@ struct QuickToolbar: View {
         }
         .padding(.horizontal, Metrics.cardPadding)
         .padding(.vertical, 8)
-        // Мягкая полоса в стиле карточек: по краям совпадает с ними, снизу — отступ до списка
-        .background(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous).fill(theme.card.opacity(0.7)))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.rCard, style: .continuous)
-            .stroke(theme.border.opacity(0.35), lineWidth: 1))
+        // Без собственного фона и рамки: фон тот же, что у всей рабочей области; по краям совпадает с карточками
         .padding(.leading, Metrics.listPadding)
         .padding(.trailing, Metrics.listPadding + scrollerInset)
         .padding(.top, 2)

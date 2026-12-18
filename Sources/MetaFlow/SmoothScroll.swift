@@ -14,7 +14,7 @@ import AppKit
 
 struct SmoothScrollEnabler: NSViewRepresentable {
     func makeNSView(context: Context) -> ProbeView { ProbeView() }
-    func updateNSView(_ v: ProbeView, context: Context) {}
+    func updateNSView(_ v: ProbeView, context: Context) { v.styleScroller() }
 
     final class ProbeView: NSView {
         private var monitor: Any?
@@ -28,8 +28,28 @@ struct SmoothScrollEnabler: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+        /// Полоса прокрутки не доходит до краёв области: сверху и снизу у неё есть скруглённое окончание
+        func styleScroller() {
+            guard let sv = enclosingScrollView else { return }
+            sv.scrollerInsets = NSEdgeInsets(top: 6, left: 0, bottom: 10, right: 2)
+            if !(sv.verticalScroller is RoundedScroller) {
+                let scroller = RoundedScroller()
+                scroller.scrollerStyle = sv.scrollerStyle
+                sv.verticalScroller = scroller
+            }
+        }
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            styleScroller()
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if window != nil {
+                styleScroller()
+                DispatchQueue.main.async { [weak self] in self?.styleScroller() }
+            }
             if window == nil { stop(); removeMonitor(); return }
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] event in
@@ -99,5 +119,19 @@ struct SmoothScrollEnabler: NSViewRepresentable {
             sv.reflectScrolledClipView(clip)
             if next == target { stop() }
         }
+    }
+}
+
+
+// MARK: - Полоса прокрутки со скруглённым дорожным окончанием
+
+/// Дорожка полосы прокрутки рисуется скруглённой «капсулой», поэтому у неё виден чёткий верх и низ
+final class RoundedScroller: NSScroller {
+    override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
+        let r = slotRect.insetBy(dx: 2, dy: 0)
+        guard r.width > 0, r.height > 0 else { return }
+        let path = NSBezierPath(roundedRect: r, xRadius: r.width / 2, yRadius: r.width / 2)
+        NSColor.separatorColor.withAlphaComponent(0.25).setFill()
+        path.fill()
     }
 }
