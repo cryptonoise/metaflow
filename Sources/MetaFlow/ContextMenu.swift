@@ -15,6 +15,7 @@ struct MenuEntry {
     var checked = false
     var isSeparator = false
     var group: [MenuEntry] = []
+    var custom: ((CGFloat) -> NSView)?
     var action: () -> Void = {}
 
     static let separator = MenuEntry(isSeparator: true)
@@ -192,6 +193,10 @@ struct ContextMenuCatcher: NSViewRepresentable {
                 if !e.group.isEmpty {
                     let item = NSMenuItem()
                     item.view = menuGroupView(e, width: width)
+                    menu.addItem(item)
+                } else if let make = e.custom {
+                    let item = NSMenuItem()
+                    item.view = make(width)
                     menu.addItem(item)
                 } else if e.isSeparator {
                     menu.addItem(.separator())

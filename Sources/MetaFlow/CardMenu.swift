@@ -4,50 +4,126 @@ import AppKit
 // MARK: - Порядок меню карточки и группы плиток
 
 enum CardMenu {
-    static let items = "edit,sep,copyAll,pasteAll,sep,group,sep,meta,finder"
+    static let items = "edit,sep,copyAll,pasteAll,sep,group,sep,labels,meta,finder"
+    /// Старые сохранённые порядки получают новый пункт «метки» перед «метаданными»
+    static func normalize(_ s: String) -> String {
+        var ids = s.components(separatedBy: ",")
+        if !ids.contains("labels") {
+            ids.insert("labels", at: ids.firstIndex(of: "meta") ?? ids.count)
+        }
+        return ids.joined(separator: ",")
+    }
     static let tiles = "title,description,keywords,name"
-    static let names = ["edit": "ctxEdit", "copyAll": "ctxCopy", "pasteAll": "ctxPaste", "group": "copyGroup",
+    static let names = ["edit": "ctxEdit", "copyAll": "ctxCopy", "pasteAll": "ctxPaste", "group": "copyGroup", "labels": "labelsMenuName",
                         "meta": "ctxAllMeta", "finder": "showInFinderMenu", "sep": "separatorName",
                         "title": "title", "description": "description", "keywords": "keywords", "name": "fileName"]
 }
 
-/// Плитка группы: иконка, под ней подпись
-final class MenuTileView: NSButton {
+/// Плитка группы: иконка и подпись по центру, при наведении — ровное акцентное выделение
+final class MenuTileView: NSView {
     private var run: () -> Void = {}
+    private var label = ""
+    private var symbol = ""
+    private var hover = false
+
+    convenience init(_ e: MenuEntry, frame: NSRect) {
+        self.init(frame: frame)
+        run = e.action
+        label = e.title
+        symbol = e.icon
+    }
+
+    override var acceptsFirstResponder: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { setHover(true) }
-    override func mouseExited(with event: NSEvent) { setHover(false) }
+    override func mouseEntered(with event: NSEvent) { hover = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hover = false; needsDisplay = true }
 
-    private func setHover(_ on: Bool) {
-        wantsLayer = true
-        layer?.cornerRadius = 6
-        layer?.backgroundColor = on ? NSColor.controlAccentColor.cgColor : nil
-        contentTintColor = on ? .white : nil
-        attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: on ? NSColor.white : NSColor.labelColor])
-    }
-
-    convenience init(_ e: MenuEntry, frame: NSRect) {
-        self.init(frame: frame)
-        run = e.action
-        title = e.title
-        image = NSImage(systemSymbolName: e.icon, accessibilityDescription: nil)
-        imagePosition = .imageAbove
-        font = .systemFont(ofSize: 11)
-        isBordered = false
-        target = self
-        action = #selector(tap)
-    }
-
-    @objc private func tap() {
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         let action = run
         enclosingMenuItem?.menu?.cancelTracking()
         DispatchQueue.main.async { action() }
+    }
+
+    override func draw(_ dirty: NSRect) {
+        let box = bounds.insetBy(dx: 4, dy: 2)
+        if hover {
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6).fill()
+        }
+        let color: NSColor = hover ? .white : .labelColor
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: color]
+        let text = label as NSString
+        let ts = text.size(withAttributes: attrs)
+        let block = 16 + 4 + ts.height
+        let top = box.midY - block / 2
+        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 14, weight: .regular)) {
+            let tinted = img.copy() as! NSImage
+            tinted.lockFocus()
+            color.set()
+            NSRect(origin: .zero, size: tinted.size).fill(using: .sourceAtop)
+            tinted.unlockFocus()
+            tinted.isTemplate = false
+            let w = tinted.size.width, h = tinted.size.height
+            tinted.draw(in: NSRect(x: box.midX - w / 2, y: top + (16 - h) / 2, width: w, height: h),
+                        from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        text.draw(at: NSPoint(x: box.midX - ts.width / 2, y: top + 20), withAttributes: attrs)
+    }
+
+    override var isFlipped: Bool { true }
+}
+
+/// Ряд цветных кружков-меток: клик ставит метку, повторный клик по выбранной снимает её
+final class LabelsMenuView: NSView {
+    private let item: MediaItem
+    private let state: AppState
+    private let d: CGFloat = 16, gap: CGFloat = 9
+
+    init(item: MediaItem, state: AppState, width: CGFloat) {
+        self.item = item
+        self.state = state
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 30))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func rect(_ i: Int) -> NSRect {
+        let total = 6 * d + 5 * gap
+        return NSRect(x: (bounds.width - total) / 2 + CGFloat(i) * (d + gap), y: (bounds.height - d) / 2, width: d, height: d)
+    }
+
+    override func draw(_ dirty: NSRect) {
+        for i in 0..<6 {
+            let color = NSColor(Labels.colors[i])
+            color.setFill()
+            NSBezierPath(ovalIn: rect(i)).fill()
+            if item.label == i + 1 {
+                color.setStroke()
+                let ring = NSBezierPath(ovalIn: rect(i).insetBy(dx: -3.5, dy: -3.5))
+                ring.lineWidth = 1.5
+                ring.stroke()
+            }
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        guard let i = (0..<6).first(where: { rect($0).insetBy(dx: -4, dy: -6).contains(p) }) else { return }
+        let value = item.label == i + 1 ? 0 : i + 1
+        let sel = state.selectedItems
+        let targets = sel.count > 1 && sel.contains { $0.id == item.id } ? sel : [item]
+        enclosingMenuItem?.menu?.cancelTracking()
+        DispatchQueue.main.async { targets.forEach { $0.label = value } }
     }
 }
 
@@ -117,6 +193,7 @@ struct MenuTab: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            Color.clear.frame(height: 0).onAppear { items = CardMenu.normalize(items) }
             Text(settings.t("menuDragHint")).foregroundColor(.secondary)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(items.components(separatedBy: ",").enumerated()), id: \.offset) { i, id in
@@ -125,6 +202,11 @@ struct MenuTab: View {
                             Divider().frame(height: 11)
                         } else if id == "group" {
                             group
+                        } else if id == "labels" {
+                            HStack(spacing: 9) {
+                                ForEach(0..<6, id: \.self) { Circle().fill(Labels.colors[$0]).frame(width: 16, height: 16) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 30)
                         } else {
                             Text(settings.t(CardMenu.names[id] ?? id)).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         }

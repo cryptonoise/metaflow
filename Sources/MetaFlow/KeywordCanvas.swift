@@ -65,7 +65,9 @@ final class KeywordCanvas: NSView, NSDraggingSource {
         }
         let iw = 160 * k
         if x + iw > total - pad && x > pad { x = pad; y += h + gap }
-        inputRect = NSRect(x: x, y: y + (h - 24 * k) / 2, width: iw, height: 24 * k)
+        let f = NSFont.systemFont(ofSize: 13 * k)
+        let ih = ceil(f.ascender - f.descender) + 3
+        inputRect = NSRect(x: x, y: y + (h - ih) / 2, width: iw, height: ih)
         return max(44, y + h + pad)
     }
 

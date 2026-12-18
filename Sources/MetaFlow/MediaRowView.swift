@@ -122,7 +122,7 @@ struct MediaRowView: View {
             "description": ("text.alignleft", { put(item.values.description) }),
             "keywords": ("tag", { put(item.values.keywords.joined(separator: ", ")) }),
             "name": ("doc", { put(item.url.lastPathComponent) })]
-        var e: [MenuEntry] = (d.string(forKey: "cardMenuItems") ?? CardMenu.items).components(separatedBy: ",").map { id in
+        var e: [MenuEntry] = CardMenu.normalize(d.string(forKey: "cardMenuItems") ?? CardMenu.items).components(separatedBy: ",").map { id in
             let title = settings.t(CardMenu.names[id] ?? id)
             switch id {
             case "edit": return .item(title, icon: "square.and.pencil") { state.openEditor(item) }
@@ -130,6 +130,10 @@ struct MediaRowView: View {
             case "pasteAll": return .item(title, icon: "doc.on.clipboard", enabled: state.metaClipboard != nil) { state.pasteMetadata(onto: item) }
             case "meta": return .item(title, icon: "list.bullet.rectangle") { state.metadataItem = item }
             case "finder": return .item(title, icon: "folder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            case "labels":
+                var g = MenuEntry(title: title)
+                g.custom = { w in LabelsMenuView(item: item, state: state, width: w) }
+                return g
             case "group":
                 var g = MenuEntry(title: title)
                 g.group = (d.string(forKey: "cardMenuTiles") ?? CardMenu.tiles).components(separatedBy: ",").compactMap { key in
@@ -164,6 +168,10 @@ struct MediaRowView: View {
                 .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
 
             LabelMenu(item: item)
+
+            Text("|")
+                .font(.system(size: 13))
+                .foregroundColor(theme.secondary.opacity(0.7))
 
             Text(item.url.lastPathComponent)
                 .font(.system(size: 13, weight: .semibold))

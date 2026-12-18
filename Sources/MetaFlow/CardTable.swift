@@ -22,7 +22,7 @@ struct FilterChips: View {
                 Text(settings.t(["filterAll", "filterModified", "filterNoKeywords", "filterOver"][n]))
                     .font(.system(size: 12, weight: .semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(Capsule().fill(state.quickFilter == n ? theme.accent.opacity(0.25) : theme.chip))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(state.quickFilter == n ? theme.accent.opacity(0.25) : theme.chip))
             }
             .buttonStyle(.plain)
             .help(settings.t("tipFilter"))

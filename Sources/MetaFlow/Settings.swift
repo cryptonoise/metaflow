@@ -566,6 +566,7 @@ enum Loc {
         "diskOverwrite": ("Перезаписать", "Overwrite"),
         "diskSkip": ("Пропустить эти файлы", "Skip these files"),
         "tipFilterDrag": ("Фильтры можно переставлять перетаскиванием", "Drag filters to reorder them"),
+        "labelsMenuName": ("Метки", "Labels"),
         "tipShowSidebar": ("Показать сайдбар", "Show the sidebar"),
         "options": ("Опции", "Options"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара. Двойной клик скроет его", "Drag to resize the sidebar. Double-click to hide it"),

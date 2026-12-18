@@ -5,6 +5,22 @@ import AppKit
 
 enum Labels {
     static let colors: [Color] = [.red, .orange, .yellow, .green, .blue, .purple]
+    /// Цветной кружок для пунктов меню (не шаблонное изображение, поэтому цвет сохраняется)
+    static func dot(_ i: Int) -> NSImage {
+        let img = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
+            if i == 0 {
+                NSColor.secondaryLabelColor.setStroke()
+                let p = NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)); p.lineWidth = 1.2; p.stroke()
+            } else {
+                NSColor(colors[i - 1]).setFill()
+                NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5)).fill()
+            }
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }
+
     static func get(_ path: String) -> Int {
         (UserDefaults.standard.dictionary(forKey: "labels") as? [String: Int])?[path] ?? 0
     }
@@ -21,9 +37,9 @@ struct LabelMenu: View {
 
     var body: some View {
         Menu {
-            Button(settings.t("labelNone")) { item.label = 0 }
+            Button { item.label = 0 } label: { Label { Text(settings.t("labelNone")) } icon: { Image(nsImage: Labels.dot(0)) } }
             ForEach(1...6, id: \.self) { i in
-                Button { item.label = i } label: { Label(settings.t("labelColor\(i)"), systemImage: "circle.fill") }
+                Button { item.label = i } label: { Label { Text(settings.t("labelColor\(i)")) } icon: { Image(nsImage: Labels.dot(i)) } }
             }
         } label: {
             Image(systemName: item.label == 0 ? "circle" : "circle.fill")
