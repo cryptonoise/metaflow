@@ -14,7 +14,7 @@ struct SettingsView: View {
                 .frame(height: 150)
                 .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
             MenuTab()
-                .frame(height: 500)
+                .frame(height: 680)
                 .tabItem { Label(settings.t("tabMenu"), systemImage: "contextualmenu.and.cursorarrow") }
             LimitsTab()
                 .frame(height: 300)

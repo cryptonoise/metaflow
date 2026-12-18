@@ -158,71 +158,77 @@ struct MenuTab: View {
     @AppStorage("cardMenuTiles") private var tiles = CardMenu.tiles
     @State private var overItem: Int?
     @State private var overTile: Int?
+    @State private var overEnd = false
+    @State private var overTray = false
 
-    private func move(_ value: Binding<String>, _ kind: String, _ dropped: [String], to: Int) -> Bool {
-        let p = (dropped.first ?? "").split(separator: ":")
-        guard p.count == 2, p[0] == kind, let from = Int(p[1]) else { return false }
-        var ids = value.wrappedValue.components(separatedBy: ",")
-        let moved = ids.remove(at: from)
-        ids.insert(moved, at: from < to ? to - 1 : to)   // вставка перед целевой строкой
+    private let allItems = ["edit", "copyAll", "pasteAll", "group", "labels", "meta", "finder"]
+    private let allTiles = ["title", "description", "keywords", "name"]
+
+    private func list(_ s: String) -> [String] { s.components(separatedBy: ",").filter { !$0.isEmpty } }
+    private func name(_ id: String) -> String { settings.t(CardMenu.names[id] ?? id) }
+
+    /// Перенос в меню: из самого меню ("i:3", "t:1") или из лотка ("p:edit", "q:title")
+    private func drop(_ payload: String?, into value: Binding<String>, kind: String, at index: Int?) -> Bool {
+        let p = (payload ?? "").split(separator: ":", maxSplits: 1).map(String.init)
+        guard p.count == 2 else { return false }
+        var ids = list(value.wrappedValue)
+        if p[0] == kind, let from = Int(p[1]), from < ids.count {
+            let id = ids.remove(at: from)
+            var to = index ?? ids.count
+            if let idx = index, from < idx { to = idx - 1 }
+            ids.insert(id, at: min(to, ids.count))
+        } else if p[0] == (kind == "i" ? "p" : "q") {
+            if p[1] != "sep" && ids.contains(p[1]) { return false }
+            ids.insert(p[1], at: min(index ?? ids.count, ids.count))
+        } else { return false }
         value.wrappedValue = ids.joined(separator: ",")
         return true
     }
 
-    private func removeButton(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: "minus.circle.fill").foregroundColor(.secondary) }
-            .buttonStyle(.plain)
-            .help(settings.t("menuRemove"))
-            .padding(4)
-    }
-
-    private func remove(_ value: Binding<String>, _ i: Int) {
-        var ids = value.wrappedValue.components(separatedBy: ",").filter { !$0.isEmpty }
-        guard i < ids.count else { return }
+    /// Бросили в лоток — пункт убирается из меню
+    private func discard(_ payload: String?) -> Bool {
+        let p = (payload ?? "").split(separator: ":", maxSplits: 1).map(String.init)
+        guard p.count == 2, let i = Int(p[1]) else { return false }
+        let target: Binding<String>? = p[0] == "i" ? $items : (p[0] == "t" ? $tiles : nil)
+        guard let t = target else { return false }
+        var ids = list(t.wrappedValue)
+        guard i < ids.count else { return false }
         ids.remove(at: i)
-        value.wrappedValue = ids.joined(separator: ",")
+        t.wrappedValue = ids.joined(separator: ",")
+        return true
     }
 
-    private func addMenu(_ value: Binding<String>, all: [String], title: String, separator: Bool) -> some View {
-        let present = Set(value.wrappedValue.components(separatedBy: ","))
-        func append(_ id: String) {
-            let cur = value.wrappedValue
-            value.wrappedValue = cur.isEmpty ? id : cur + "," + id
-        }
-        return Menu(title) {
-            ForEach(all.filter { !present.contains($0) }, id: \.self) { id in
-                Button(settings.t(CardMenu.names[id] ?? id)) { append(id) }
-            }
-            if separator {
-                Divider()
-                Button(settings.t("separatorName")) { append("sep") }
-            }
-        }
-        .fixedSize()
-    }
-
-    /// Полоска места вставки
-    private func insertionBar(vertical: Bool) -> some View {
+    private func bar(vertical: Bool) -> some View {
         Capsule().fill(Color.accentColor)
             .frame(width: vertical ? 3 : nil, height: vertical ? nil : 3)
             .padding(vertical ? .vertical : .horizontal, 2)
     }
 
+    private func trayChip(_ text: String, _ payload: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color.gray.opacity(0.2)))
+            .draggable(payload)
+    }
+
     private var group: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(settings.t("copyGroup")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+                .dropDestination(for: String.self) { d, _ in drop(d.first, into: $tiles, kind: "t", at: nil) }
+            if list(tiles).isEmpty { Text(settings.t("menuDropHere")).font(.system(size: 11)).foregroundColor(.secondary) }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                ForEach(Array(tiles.components(separatedBy: ",").filter { !$0.isEmpty }.enumerated()), id: \.element) { i, id in
+                ForEach(Array(list(tiles).enumerated()), id: \.element) { i, id in
                     VStack(spacing: 4) {
                         Image(systemName: ["title": "textformat", "description": "text.alignleft", "keywords": "tag"][id] ?? "doc")
-                        Text(settings.t(CardMenu.names[id] ?? id)).font(.system(size: 11))
+                        Text(name(id)).font(.system(size: 11))
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
-                    .overlay(alignment: .topTrailing) { removeButton { remove($tiles, i) } }
-                    .overlay(alignment: .leading) { if overTile == i { insertionBar(vertical: true) } }
+                    .overlay(alignment: .leading) { if overTile == i { bar(vertical: true) } }
                     .draggable("t:\(i)")
-                    .dropDestination(for: String.self) { d, _ in overTile = nil; return move($tiles, "t", d, to: i) } isTargeted: { overTile = $0 ? i : (overTile == i ? nil : overTile) }
+                    .dropDestination(for: String.self) { d, _ in overTile = nil; return drop(d.first, into: $tiles, kind: "t", at: i) }
+                        isTargeted: { overTile = $0 ? i : (overTile == i ? nil : overTile) }
                 }
             }
         }
@@ -233,7 +239,7 @@ struct MenuTab: View {
             Color.clear.frame(height: 0).onAppear { items = CardMenu.normalize(items) }
             Text(settings.t("menuDragHint")).foregroundColor(.secondary)
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(items.components(separatedBy: ",").filter { !$0.isEmpty }.enumerated()), id: \.offset) { i, id in
+                ForEach(Array(list(items).enumerated()), id: \.offset) { i, id in
                     Group {
                         if id == "sep" {
                             Divider().frame(height: 11)
@@ -245,29 +251,44 @@ struct MenuTab: View {
                             }
                             .frame(maxWidth: .infinity, minHeight: 30)
                         } else {
-                            Text(settings.t(CardMenu.names[id] ?? id)).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                            Text(name(id)).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         }
                     }
                     .padding(.horizontal, 12)
                     .contentShape(Rectangle())
-                    .overlay(alignment: .trailing) { removeButton { remove($items, i) } }
-                    .overlay(alignment: .top) { if overItem == i { insertionBar(vertical: false) } }
+                    .overlay(alignment: .top) { if overItem == i { bar(vertical: false) } }
                     .draggable("i:\(i)")
-                    .dropDestination(for: String.self) { d, _ in overItem = nil; return move($items, "i", d, to: i) } isTargeted: { overItem = $0 ? i : (overItem == i ? nil : overItem) }
+                    .dropDestination(for: String.self) { d, _ in overItem = nil; return drop(d.first, into: $items, kind: "i", at: i) }
+                        isTargeted: { overItem = $0 ? i : (overItem == i ? nil : overItem) }
                 }
+                Color.clear.frame(height: 12)
+                    .overlay(alignment: .top) { if overEnd { bar(vertical: false) } }
+                    .dropDestination(for: String.self) { d, _ in overEnd = false; return drop(d.first, into: $items, kind: "i", at: nil) }
+                        isTargeted: { overEnd = $0 }
             }
             .padding(.vertical, 6)
             .frame(width: 250)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color(nsColor: .windowBackgroundColor)))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.35)))
             .shadow(radius: 6)
-            HStack {
-                addMenu($items, all: ["edit", "copyAll", "pasteAll", "group", "labels", "meta", "finder"],
-                        title: settings.t("menuAddItem"), separator: true)
-                addMenu($tiles, all: ["title", "description", "keywords", "name"],
-                        title: settings.t("menuAddTile"), separator: false)
+
+            // Лоток: сюда бросают ненужное, отсюда берут недостающее. Разделитель в нём бесконечный
+            VStack(alignment: .leading, spacing: 8) {
+                Text(settings.t("trayHint")).font(.system(size: 12)).foregroundColor(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                    trayChip(settings.t("separatorName"), "p:sep")
+                    ForEach(allItems.filter { !list(items).contains($0) }, id: \.self) { trayChip(name($0), "p:\($0)") }
+                    ForEach(allTiles.filter { !list(tiles).contains($0) }, id: \.self) {
+                        trayChip(settings.t("copyGroup") + ": " + name($0), "q:\($0)")
+                    }
+                }
             }
-            Spacer()
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(overTray ? 0.18 : 0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+            .dropDestination(for: String.self) { d, _ in discard(d.first) } isTargeted: { overTray = $0 }
+            Spacer(minLength: 0)
         }
         .padding(16)
     }

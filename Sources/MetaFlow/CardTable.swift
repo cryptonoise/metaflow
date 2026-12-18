@@ -37,32 +37,26 @@ struct FilterChips: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(active ? theme.accent.opacity(0.25) : theme.chip))
     }
 
-    private func quick(_ f: F, short: String) -> some View {
-        Button { choose(current == f ? .all : f) } label: { chipLabel(short, active: current == f) }
-            .buttonStyle(.plain)
-            .help(settings.t("tipFilterQuick"))
-    }
+    @State private var open = false
 
     var body: some View {
         HStack(spacing: 6) {
-            let inMenu: [F] = [.all, .empty, .photo, .video]
-            Menu {
-                ForEach(F.allCases, id: \.self) { f in
-                    Button { choose(f) } label: {
-                        if current == f { Label(title(f), systemImage: "checkmark") } else { Text(title(f)) }
+            Button { open.toggle() } label: { chipLabel(title(current), active: current != .all, chevron: true) }
+                .buttonStyle(.plain)
+                .help(settings.t("tipFilterMenu"))
+                .popover(isPresented: $open, arrowEdge: .bottom) {
+                    // в списке нет выбранного фильтра: он уже показан на чипе
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(F.allCases.filter { $0 != current }, id: \.self) { f in
+                            Button { choose(f); open = false } label: {
+                                chipLabel(title(f), active: false).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
+                    .padding(10)
+                    .frame(minWidth: 200)
                 }
-            } label: {
-                chipLabel(inMenu.contains(current) ? title(current) : title(.all), active: inMenu.contains(current), chevron: true)
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help(settings.t("tipFilterMenu"))
-
-            quick(.modified, short: settings.t("filterModified"))
-            quick(.noKeywords, short: settings.t("filterNoKeywords"))
-            quick(.over, short: settings.t("filterOver"))
 
             Divider().frame(height: 20)
 
