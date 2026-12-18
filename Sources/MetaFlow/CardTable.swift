@@ -58,9 +58,10 @@ struct FilterChips: View {
                                 FilterMenuRow(icon: icon(f), title: title(f)) { choose(f); open = false }
                             }
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(rest.filter { $0 == .photo || $0 == .video }, id: \.self) { f in
-                                FilterMenuRow(icon: icon(f), title: title(f)) { choose(f); open = false }
+                        // «Фото» и «Видео» всегда в одной строке; выбранный остаётся в ней и подсвечен
+                        HStack(spacing: 2) {
+                            ForEach([F.photo, F.video], id: \.self) { f in
+                                FilterMenuSegment(icon: icon(f), title: title(f), selected: current == f) { choose(f); open = false }
                             }
                         }
                         .padding(3)
@@ -85,6 +86,35 @@ struct FilterChips: View {
             }
         }
         .fixedSize()
+    }
+}
+
+/// Половина строки «Фото | Видео»: значок и название, выбранный пункт подсвечен
+struct FilterMenuSegment: View {
+    let icon: String
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.theme) var theme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .medium))
+                Text(title).font(.system(size: 13, weight: .medium))
+            }
+            .foregroundColor(theme.text)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: Metrics.rButton, style: .continuous)
+                .fill(selected ? theme.accent.opacity(0.28) : (hover ? theme.accent.opacity(0.14) : Color.clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hover = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hover)
     }
 }
 
