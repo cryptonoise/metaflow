@@ -82,9 +82,22 @@ struct CardTable: NSViewRepresentable {
         guard let table = scroll.documentView as? NSTableView else { return }
         let ids = items.map(\.id)
         if ids != c.ids || settings.themeID != c.themeID {
+            let diff = ids.difference(from: c.ids)
+            let animate = settings.themeID == c.themeID && !c.ids.isEmpty && diff.count < 150
             c.ids = ids
             c.themeID = settings.themeID
-            table.reloadData()
+            if animate {
+                table.beginUpdates()
+                for change in diff {
+                    switch change {
+                    case .remove(let at, _, _): table.removeRows(at: IndexSet(integer: at), withAnimation: .effectFade)
+                    case .insert(let at, _, _): table.insertRows(at: IndexSet(integer: at), withAnimation: .effectFade)
+                    }
+                }
+                table.endUpdates()
+            } else {
+                table.reloadData()
+            }
             table.sizeLastColumnToFit()
         }
         if let target = scrollTo, target != c.scrolled, let row = ids.firstIndex(of: target) {
@@ -113,6 +126,14 @@ struct FilterChips: View {
                 }
                 .buttonStyle(.plain)
                 .help(settings.t("tipFilter"))
+            }
+            ForEach(1...6, id: \.self) { i in
+                Button { state.labelFilter = state.labelFilter == i ? 0 : i } label: {
+                    Circle().fill(Labels.colors[i - 1]).frame(width: 14, height: 14)
+                        .overlay(Circle().stroke(theme.text, lineWidth: state.labelFilter == i ? 2 : 0))
+                }
+                .buttonStyle(.plain)
+                .help(settings.t("labelColor\(i)"))
             }
             Spacer()
         }

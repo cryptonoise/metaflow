@@ -28,6 +28,7 @@ struct SettingsView: View {
 
 struct AppearanceTab: View {
     @AppStorage("showKeywordNumbers") private var numbers = true
+    @AppStorage("spellCheck") private var spell = true
     @EnvironmentObject var settings: AppSettings
     private let columns = [GridItem(.adaptive(minimum: 130), spacing: 12)]
 
@@ -88,6 +89,7 @@ struct AppearanceTab: View {
                 .padding(.vertical, 2)
             }
             Toggle(settings.t("kwNumbers"), isOn: $numbers)
+            Toggle(settings.t("spellCheck"), isOn: $spell)
         }
         .formStyle(.grouped)
         .scrollDisabled(true)

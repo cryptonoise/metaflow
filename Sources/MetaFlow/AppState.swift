@@ -70,6 +70,7 @@ final class AppState: ObservableObject {
 
     /// Строка поиска и область поиска (меню у значка лупы)
     @Published var quickFilter = 0 { didSet { refreshVisible() } }
+    @Published var labelFilter = 0 { didSet { refreshVisible() } }
     @Published var searchText = "" { didSet { refreshVisible() } }
     @Published var searchScope: SearchScope = .all { didSet { refreshVisible() } }
     /// Файлы, показанные в рабочей области: по режиму «Вид», поиску, отсортированные по имени
@@ -239,6 +240,7 @@ final class AppState: ObservableObject {
                 || $0.values.keywords.count > limits.limitKeywords }
         default: break
         }
+        if labelFilter > 0 { list = list.filter { $0.label == labelFilter } }
         let terms = searchTerms
         if searchScope != .empty && !terms.isEmpty {
             if searchScope == .selected { list = list.filter { selectedIDs.contains($0.id) } }
@@ -847,6 +849,8 @@ final class AppState: ObservableObject {
                     failed += 1
                 } else {
                     item.saved = job.values
+                    item.diskStamp = (try? FileManager.default.attributesOfItem(atPath: item.url.path))?[.modificationDate] as? Date
+                    item.changedOnDisk = false
                     item.pendingClear = false
                     item.saveError = nil
                     ok += 1

@@ -66,7 +66,7 @@ struct MediaRowView: View {
                 // Ключевые слова — во всю ширину карточки
                 FieldHeader(title: settings.t("keywords"), count: kwCount,
                             limit: settings.limitKeywords, color: kwColor,
-                            hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", ")) {
+                            hasValue: kwCount > 0, copyText: item.values.keywords.joined(separator: ", "), presetsFor: item) {
                     state.clearField(.keywords, of: item)
                 }
                 if interactive {
@@ -75,6 +75,15 @@ struct MediaRowView: View {
                     StaticKeywords(item: item) { interactive = true }
                 }
 
+                if item.changedOnDisk {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                        Text(settings.t("diskChanged")).font(.system(size: 12))
+                        Spacer()
+                        Button(settings.t("reread")) { Task { await state.rereadFromDisk(item) } }
+                    }
+                    .foregroundColor(Theme.warn)
+                }
                 if let e = item.saveError {
                     Text(e).font(.system(size: 12)).foregroundColor(Theme.bad)
                 }
@@ -167,6 +176,8 @@ struct MediaRowView: View {
                 .foregroundColor(theme.secondary)
                 .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
 
+            LabelMenu(item: item)
+
             Text(item.url.lastPathComponent)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(isSelected ? theme.accent : theme.text)
@@ -224,6 +235,7 @@ struct FieldHeader: View {
     let color: Color
     let hasValue: Bool
     let copyText: String
+    var presetsFor: MediaItem? = nil
     let onClear: () -> Void
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
@@ -249,6 +261,7 @@ struct FieldHeader: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(copyText, forType: .string)
             }
+            if let p = presetsFor { PresetsMenu(item: p) }
             Spacer()
             icon("xmark", settings.t("clearField"), onClear)
             Text("|").foregroundColor(theme.border)
@@ -497,6 +510,12 @@ struct KeywordInput: NSViewRepresentable {
             if let editor = field.currentEditor() { editor.string = "" }
         }
 
+        func controlTextDidBeginEditing(_ obj: Notification) {
+            guard let f = obj.object as? NSTextField else { return }
+            (f.currentEditor() as? NSTextView)?.isContinuousSpellCheckingEnabled =
+                UserDefaults.standard.object(forKey: "spellCheck") as? Bool ?? true
+        }
+
         func controlTextDidChange(_ obj: Notification) {
             guard let f = obj.object as? NSTextField else { return }
             let s = f.stringValue
@@ -641,6 +660,7 @@ struct ChipBody: View {
     var duplicate = false
     var onRemove: (() -> Void)? = nil
     @AppStorage("showKeywordNumbers") private var numbers = true
+    @AppStorage("spellCheck") private var spell = true
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
@@ -652,17 +672,18 @@ struct ChipBody: View {
                     .font(.system(size: 10 * k, weight: .semibold).monospacedDigit())
                     .padding(.horizontal, 5 * k)
                     .frame(maxHeight: .infinity)
-                    .background(Color.black.opacity(0.12))
+                    .background(Color.black.opacity(theme.isDark ? 0.3 : 0.12))
             }
             Text(keyword)
                 .font(.system(size: 13 * k))
+                .underline(spell && Spell.wrong(keyword), pattern: .dot, color: .red)
                 .padding(.horizontal, 7 * k)
             Button { onRemove?() } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 9 * k, weight: .heavy))
                     .frame(width: 19 * k)
                     .frame(maxHeight: .infinity)
-                    .background(Color.gray.opacity(0.35))
+                    .background(theme.isDark ? Color.white.opacity(0.16) : Color.gray.opacity(0.35))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -671,7 +692,7 @@ struct ChipBody: View {
         .foregroundColor(theme.text)
         .frame(height: 26 * k)
         .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(Theme.bad, lineWidth: duplicate ? 2 : 0))
-        .background(duplicate ? Theme.bad.opacity(0.45) : index < 10 ? Theme.coral.opacity(theme.isDark ? 0.32 : 0.45) : theme.chip)
+        .background(duplicate ? Theme.bad.opacity(0.45) : index < 10 ? Theme.coral.opacity(theme.isDark ? 0.45 : 0.45) : (theme.isDark ? Color.white.opacity(0.12) : theme.chip))
         .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
     }
 }
