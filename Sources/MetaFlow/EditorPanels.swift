@@ -59,10 +59,13 @@ struct EditorBottom: View {
                 if auto { EditorFields(item: item) } else { ScrollView { EditorFields(item: item) } }
             } else {
                 // ширину столбцов можно менять мышью
-                Table(tab == 1 ? info : all) {
-                    TableColumn(settings.t("mdFieldName"), value: \.name)
+                let rows = tab == 1 ? info : all
+                let first = min(420, max(80, (rows.map { textWidth($0.name) }.max() ?? 100) + 24))
+                Table(rows) {
+                    TableColumn(settings.t("mdFieldName"), value: \.name).width(min: 70, ideal: first, max: 520)
                     TableColumn(settings.t("mdValue"), value: \.value)
                 }
+                .id("\(tab)-\(rows.count)")
                 .frame(minHeight: auto ? 260 : 0)
             }
         }

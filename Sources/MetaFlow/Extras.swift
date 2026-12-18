@@ -147,16 +147,27 @@ struct PresetsMenu: View {
 
 enum Spell {
     private static var cache: [String: Bool] = [:]
+
+    /// Слово проверяется на русском или английском в зависимости от букв (автоопределение языка по одному слову не работает)
     @MainActor static func wrong(_ phrase: String) -> Bool {
         if let c = cache[phrase] { return c }
         let checker = NSSpellChecker.shared
-        checker.automaticallyIdentifiesLanguages = true
-        let bad = phrase.split(separator: " ").contains { w in
-            !w.contains { $0.isNumber } && checker.checkSpelling(of: String(w), startingAt: 0).location != NSNotFound
+        let langs = checker.availableLanguages
+        let bad = phrase.split(whereSeparator: { !$0.isLetter && $0 != "'" }).contains { w in
+            let word = String(w)
+            if word.count < 3 { return false }
+            let cyrillic = word.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+            guard let lang = langs.first(where: { $0.hasPrefix(cyrillic ? "ru" : "en") }) else { return false }
+            return checker.checkSpelling(of: word, startingAt: 0, language: lang, wrap: false,
+                                         inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
         }
         cache[phrase] = bad
         return bad
     }
+}
+
+func textWidth(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular) -> CGFloat {
+    (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size, weight: weight)]).width
 }
 
 // MARK: - Изменения файла на диске (проверяются только при сохранении)

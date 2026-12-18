@@ -25,6 +25,20 @@ final class KeywordCanvas: NSView, NSDraggingSource {
     private var dropIndex: Int?
     private var pressed: (index: Int, onX: Bool)?
     private var downPoint = NSPoint.zero
+    private var hoverX: Int?
+    private var pressX: Int?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    override func mouseMoved(with e: NSEvent) {
+        let p = convert(e.locationInWindow, from: nil)
+        let h = index(at: p).flatMap { p.x > rects[$0].maxX - xWidth ? $0 : nil }
+        if h != hoverX { hoverX = h; needsDisplay = true }
+    }
+    override func mouseExited(with e: NSEvent) { hoverX = nil; needsDisplay = true }
 
     let field = NSTextField()
     var coordinator: KeywordInput.Coordinator?
@@ -84,11 +98,12 @@ final class KeywordCanvas: NSView, NSDraggingSource {
         let numFont = NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)
         for (i, r) in rects.enumerated() where r.intersects(dirty) {
             let kw = keywords[i]
+            let isDup = Duplicates.hasRepeated(kw, in: repeated)
             let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            (i < 10 ? coral.withAlphaComponent(0.45)
-                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor)).setFill()
+            (isDup ? NSColor.systemYellow.withAlphaComponent(dark ? 0.42 : 0.65) : (i < 10 ? coral.withAlphaComponent(0.45)
+                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor))).setFill()
             r.fill()
             let x = r.minX + leading
             if numbers {
@@ -101,27 +116,33 @@ final class KeywordCanvas: NSView, NSDraggingSource {
                 let sz = n.size(withAttributes: a)
                 n.draw(at: NSPoint(x: pill.midX - sz.width / 2, y: pill.midY - sz.height / 2), withAttributes: a)
             }
-            var attrs: [NSAttributedString.Key: Any] = [.font: font(13), .foregroundColor: textColor]
-            if spell && Spell.wrong(kw) {
-                attrs[.underlineStyle] = NSUnderlineStyle.patternDot.rawValue | NSUnderlineStyle.single.rawValue
-                attrs[.underlineColor] = NSColor.red
-            }
+            let attrs: [NSAttributedString.Key: Any] = [.font: font(13), .foregroundColor: textColor]
             let t = kw as NSString
-            let ts = t.size(withAttributes: attrs)
-            let ty = r.midY - ts.height / 2
+            let tsz = t.size(withAttributes: attrs)
+            let ty = r.midY - tsz.height / 2
             t.draw(at: NSPoint(x: x, y: ty), withAttributes: attrs)
-            if Duplicates.hasRepeated(kw, in: repeated) {
-                var off: CGFloat = 0
-                for tok in Duplicates.tokens(kw) {
-                    let w = (tok.text as NSString).size(withAttributes: attrs).width
-                    if tok.word && Duplicates.isRepeated(tok.text, in: repeated) {
-                        drawWave(x: x + off, width: w, y: ty + ts.height - 1)
-                    }
-                    off += w
+            if spell && Spell.wrong(kw) {
+                // ошибка орфографии: красная волнистая линия
+                let wave = NSBezierPath()
+                let base = ty + tsz.height - k
+                var px = x, up = true
+                wave.move(to: NSPoint(x: px, y: base))
+                while px < x + tsz.width {
+                    px += 2 * k
+                    wave.line(to: NSPoint(x: px, y: base + (up ? -1.5 : 1.5) * k))
+                    up.toggle()
                 }
+                NSColor.systemRed.setStroke()
+                wave.lineWidth = 1
+                wave.stroke()
             }
             let xr = NSRect(x: r.maxX - xWidth, y: r.minY, width: xWidth, height: r.height)
-            let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy), .foregroundColor: textColor.withAlphaComponent(0.65)]
+            if hoverX == i || pressX == i {
+                textColor.withAlphaComponent(pressX == i ? 0.28 : 0.14).setFill()
+                NSBezierPath(ovalIn: NSRect(x: xr.midX - 9 * k, y: xr.midY - 9 * k, width: 18 * k, height: 18 * k)).fill()
+            }
+            let xa: [NSAttributedString.Key: Any] = [.font: font(9, .heavy),
+                .foregroundColor: textColor.withAlphaComponent(hoverX == i || pressX == i ? 1 : 0.65)]
             let xs = "✕" as NSString
             let sz = xs.size(withAttributes: xa)
             xs.draw(at: NSPoint(x: xr.midX - sz.width / 2, y: xr.midY - sz.height / 2), withAttributes: xa)
@@ -162,10 +183,12 @@ final class KeywordCanvas: NSView, NSDraggingSource {
         let p = convert(e.locationInWindow, from: nil)
         downPoint = p
         pressed = index(at: p).map { ($0, p.x > rects[$0].maxX - xWidth) }
+        pressX = pressed?.onX == true ? pressed?.index : nil
+        needsDisplay = true
     }
 
     override func mouseUp(with e: NSEvent) {
-        defer { pressed = nil }
+        defer { pressed = nil; pressX = nil; needsDisplay = true }
         let p = convert(e.locationInWindow, from: nil)
         if let pr = pressed, pr.onX, index(at: p) == pr.index, let item, let state {
             state.removeKeyword(keywords[pr.index], from: item)

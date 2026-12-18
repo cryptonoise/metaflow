@@ -4,7 +4,7 @@ import AppKit
 // MARK: - Порядок меню карточки и группы плиток
 
 enum CardMenu {
-    static let items = "edit,sep,copyAll,pasteAll,sep,group,sep,labels,sep,meta,finder"
+    static let items = "edit,sep,copyAll,pasteAll,sep,group,sep,labels,sep,meta,finder,remove"
     /// Одноразовая миграция старых сохранённых порядков: добавляет «метки» и разделитель после них
     static func normalize(_ s: String) -> String {
         var ids = s.components(separatedBy: ",").filter { !$0.isEmpty }
@@ -15,11 +15,16 @@ enum CardMenu {
             d.set(ids.joined(separator: ","), forKey: "cardMenuItems")
             d.set(true, forKey: "cardMenuMigrated3")
         }
+        if !d.bool(forKey: "cardMenuMigrated4") {
+            if !ids.contains("remove") { ids.append("remove") }
+            d.set(ids.joined(separator: ","), forKey: "cardMenuItems")
+            d.set(true, forKey: "cardMenuMigrated4")
+        }
         return ids.joined(separator: ",")
     }
     static let tiles = "title,description,keywords,name"
     static let names = ["edit": "ctxEdit", "copyAll": "ctxCopy", "pasteAll": "ctxPaste", "group": "copyGroup", "labels": "labelsMenuName",
-                        "meta": "ctxAllMeta", "finder": "showInFinderMenu", "sep": "separatorName",
+                        "meta": "ctxAllMeta", "remove": "removeFromListMenu", "finder": "showInFinderMenu", "sep": "separatorName",
                         "title": "title", "description": "description", "keywords": "keywords", "name": "fileName"]
 }
 
@@ -181,7 +186,7 @@ struct MenuTab: View {
     @State private var overEnd = false
     @State private var overTray = false
 
-    private let allItems = ["edit", "copyAll", "pasteAll", "group", "labels", "meta", "finder"]
+    private let allItems = ["edit", "copyAll", "pasteAll", "group", "labels", "meta", "finder", "remove"]
     private let allTiles = ["title", "description", "keywords", "name"]
 
     private func list(_ s: String) -> [String] { s.components(separatedBy: ",").filter { !$0.isEmpty } }

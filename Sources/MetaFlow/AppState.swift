@@ -71,6 +71,7 @@ final class AppState: ObservableObject {
     /// Строка поиска и область поиска (меню у значка лупы)
     @Published var quickFilter = 0 { didSet { refreshVisible() } }
     @Published var labelFilter = 0 { didSet { refreshVisible() } }
+    @Published var csvPreview: [[String]]?
     @Published var searchText = "" { didSet { refreshVisible() } }
     @Published var searchScope: SearchScope = .all { didSet { refreshVisible() } }
     /// Файлы, показанные в рабочей области: по режиму «Вид», поиску, отсортированные по имени

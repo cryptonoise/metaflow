@@ -12,7 +12,11 @@ struct MetadataWindowView: View {
     @State private var error: String?
     @State private var copied = false
 
-    private let nameWidth: CGFloat = 270
+    /// Ширина первого столбца по самому длинному названию поля
+    private var nameWidth: CGFloat {
+        let w = rows.map { max(textWidth($0.name, weight: .medium), textWidth($0.group, size: 10)) }.max() ?? 140
+        return min(380, max(110, w + 6))
+    }
 
     /// Копирует все метаданные в буфер обмена: по строке на поле, в виде «[Группа] Поле : Значение»
     private func copyAll() {

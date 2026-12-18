@@ -32,7 +32,7 @@ struct ModalLayer<Content: View>: View {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 10)
-                .background(theme.sidebar.opacity(0.25))
+                .background(theme.headerColor)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 2, coordinateSpace: .global)

@@ -269,26 +269,39 @@ extension AppState {
     func exportCSV() {
         let items = selectedItems.isEmpty ? visibleItems : selectedItems
         guard !items.isEmpty else { return }
-
-        let p = NSSavePanel()
-        p.allowedContentTypes = [.commaSeparatedText]
-        p.nameFieldStringValue = (selected?.name ?? "metadata") + ".csv"
-        p.canCreateDirectories = true
-        guard p.runModal() == .OK, let url = p.url else { return }
-
         var rows: [[String]] = [["Filename", "Title", "Description", "Keywords"]]
         for it in items {
             rows.append([it.url.lastPathComponent, it.values.title, it.values.description,
                          it.values.keywords.joined(separator: ", ")])
         }
+        csvPreview = rows   // сначала предпросмотр, файл пишется кнопкой «Экспорт»
+    }
+
+    func commitCSVExport(_ rows: [[String]]) {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [.commaSeparatedText]
+        p.nameFieldStringValue = (selected?.name ?? "metadata") + ".csv"
+        p.canCreateDirectories = true
+        guard p.runModal() == .OK, let url = p.url else { return }
         // Формат как в примере: разделитель «;», строки CRLF, UTF-8 без BOM
-        let text = CSV.encode(rows, delimiter: ";")
         do {
-            try text.write(to: url, atomically: true, encoding: .utf8)
-            flash(settings.t("csvExported", items.count))
+            try CSV.encode(rows, delimiter: ";").write(to: url, atomically: true, encoding: .utf8)
+            csvPreview = nil
+            flash(settings.t("csvExported", rows.count - 1))
         } catch {
             flash(error.localizedDescription)
         }
+    }
+
+    /// Убирает файлы из списка (на диске они остаются)
+    func removeItemsFromList(_ items: [MediaItem]) {
+        for (key, list) in itemsByFolder where list.contains(where: { x in items.contains { $0 === x } }) {
+            itemsByFolder[key] = list.filter { x in !items.contains { $0 === x } }
+        }
+        items.forEach { selectedIDs.remove($0.id) }
+        purgeUndo(for: items)
+        recount()
+        refreshVisible()
     }
 
     // MARK: - Редактор файла (на всё окно)

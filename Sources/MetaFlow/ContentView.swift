@@ -80,6 +80,9 @@ struct ContentView: View {
         }
         .overlay {
             // Всплывающие окна: перетаскиваются мышкой за верхнюю полосу
+            if let rows = state.csvPreview {
+                ModalLayer(title: settings.t("csvPreviewTitle")) { CSVPreviewView(rows: rows) }
+            }
             if state.showFindReplace {
                 ModalLayer(title: settings.t("findReplace")) { FindReplaceView() }
             }
@@ -350,7 +353,7 @@ struct FolderRow: View {
         let mixed = videos > 0 && videos < items.count
         if ref.isLooseFiles {
             if onlyVideo { return "film" }
-            return mixed ? "rectangle.stack" : "photo.on.rectangle"
+            return mixed ? "rectangle.stack" : "camera"
         }
         if depth > 0 { return onlyVideo ? "film" : "folder" }
         if isFavorite { return "star.fill" }
@@ -367,7 +370,7 @@ struct FolderRow: View {
     var body: some View {
         HStack(spacing: 8) {
             // стрелка раскрытия вложенных папок
-            if depth < 2 {
+            if depth < 2 && hasChildren {
                 Button {
                     if expanded { state.collapsedFolders.insert(ref.path) } else { state.collapsedFolders.remove(ref.path) }
                 } label: {
@@ -583,5 +586,34 @@ struct QuickToolbar: View {
         .padding(.trailing, Metrics.listPadding + scrollerInset)
         .padding(.top, 2)
         .padding(.bottom, 12)
+    }
+}
+
+/// Предпросмотр CSV перед записью файла
+struct CSVPreviewView: View {
+    let rows: [[String]]
+    @EnvironmentObject var state: AppState
+    @EnvironmentObject var settings: AppSettings
+
+    private struct Row: Identifiable { let id: Int; let c: [String] }
+
+    var body: some View {
+        let data = rows.dropFirst().enumerated().map { Row(id: $0.offset, c: $0.element) }
+        VStack(spacing: 12) {
+            Table(data) {
+                TableColumn(rows[0][0]) { Text($0.c[0]).lineLimit(1) }.width(min: 120, ideal: 200)
+                TableColumn(rows[0][1]) { Text($0.c[1]).lineLimit(1) }.width(min: 120, ideal: 200)
+                TableColumn(rows[0][2]) { Text($0.c[2]).lineLimit(1) }.width(min: 120, ideal: 240)
+                TableColumn(rows[0][3]) { Text($0.c[3]).lineLimit(1) }
+            }
+            .frame(width: 860, height: 380)
+            HStack {
+                Spacer()
+                Button(settings.t("cancel")) { state.csvPreview = nil }
+                Button(settings.t("csvExportBtn")) { state.commitCSVExport(rows) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(16)
     }
 }

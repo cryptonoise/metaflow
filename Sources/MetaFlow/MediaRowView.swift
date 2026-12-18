@@ -130,6 +130,11 @@ struct MediaRowView: View {
             case "pasteAll": return .item(title, icon: "doc.on.clipboard", enabled: state.metaClipboard != nil) { state.pasteMetadata(onto: item) }
             case "meta": return .item(title, icon: "list.bullet.rectangle") { state.metadataItem = item }
             case "finder": return .item(title, icon: "folder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
+            case "remove":
+                return .item(title, icon: "minus.circle") {
+                    let sel = state.selectedItems
+                    state.removeItemsFromList(sel.count > 1 && sel.contains { $0.id == item.id } ? sel : [item])
+                }
             case "labels":
                 var g = MenuEntry(title: title)
                 g.custom = { w in LabelsMenuView(item: item, state: state, width: w) }
@@ -162,7 +167,7 @@ struct MediaRowView: View {
             .buttonStyle(SoftButtonStyle())
             .help(settings.t("tipSelectFile"))
 
-            Image(systemName: item.kind == .video ? "video" : "photo")
+            Image(systemName: item.kind == .video ? "film" : "camera")
                 .font(.system(size: 14))
                 .foregroundColor(theme.secondary)
                 .help(item.kind == .video ? settings.t("kindVideo") : settings.t("kindPhoto"))
@@ -305,7 +310,7 @@ struct ThumbnailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard, style: .continuous))
             } else {
                 // Тихая заглушка вместо крутящегося индикатора: он перерисовывался бы при каждой прокрутке
-                Image(systemName: item.kind == .video ? "film" : "photo")
+                Image(systemName: item.kind == .video ? "film" : "camera")
                     .font(.system(size: 22))
                     .foregroundColor(theme.secondary.opacity(0.45))
             }
