@@ -48,25 +48,23 @@ struct FilterChips: View {
                     // в списке нет выбранного фильтра: он уже показан на чипе
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(F.allCases.filter { $0 != current }, id: \.self) { f in
-                            Button { choose(f); open = false } label: {
-                                chipLabel(title(f), active: false).frame(maxWidth: .infinity, alignment: .leading)
+                            HoverRow(action: { choose(f); open = false }) {
+                                Text(title(f)).font(.system(size: 12, weight: .semibold))
                             }
-                            .buttonStyle(.plain)
                         }
                     }
                     .padding(10)
-                    .frame(minWidth: 200)
+                    .frame(minWidth: 210)
+                    .background(theme.card.opacity(1))
                 }
 
             Divider().frame(height: 20)
 
             ForEach(1...6, id: \.self) { n in
-                Button { state.labelFilter = state.labelFilter == n ? 0 : n } label: {
-                    Circle().fill(Labels.colors[n - 1]).frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(theme.text, lineWidth: state.labelFilter == n ? 2 : 0))
+                LabelDot(color: Labels.colors[n - 1], selected: state.labelFilter == n,
+                         tip: settings.t("tipFilterLabel", settings.t("labelColor\(n)"))) {
+                    state.labelFilter = state.labelFilter == n ? 0 : n
                 }
-                .buttonStyle(.plain)
-                .help(settings.t("tipFilterLabel", settings.t("labelColor\(n)")))
             }
         }
         .fixedSize()

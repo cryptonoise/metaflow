@@ -90,6 +90,22 @@ final class LabelsMenuView: NSView {
     private let item: MediaItem
     private let state: AppState
     private let d: CGFloat = 16, gap: CGFloat = 9
+    private var hoverIdx: Int?
+    private var pressIdx: Int?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    private func index(_ e: NSEvent) -> Int? {
+        let p = convert(e.locationInWindow, from: nil)
+        return (0..<6).first { rect($0).insetBy(dx: -4, dy: -6).contains(p) }
+    }
+    override func mouseMoved(with e: NSEvent) { hoverIdx = index(e); needsDisplay = true }
+    override func mouseExited(with e: NSEvent) { hoverIdx = nil; needsDisplay = true }
+    override func mouseDown(with e: NSEvent) { pressIdx = index(e); needsDisplay = true }
 
     init(item: MediaItem, state: AppState, width: CGFloat) {
         self.item = item
@@ -109,11 +125,13 @@ final class LabelsMenuView: NSView {
     override func draw(_ dirty: NSRect) {
         for i in 0..<6 {
             let color = NSColor(Labels.colors[i])
+            var r = rect(i)
+            if pressIdx == i { r = r.insetBy(dx: 1.5, dy: 1.5) } else if hoverIdx == i { r = r.insetBy(dx: -2, dy: -2) }
             color.setFill()
-            NSBezierPath(ovalIn: rect(i)).fill()
-            if item.label == i + 1 {
-                color.setStroke()
-                let ring = NSBezierPath(ovalIn: rect(i).insetBy(dx: -3.5, dy: -3.5))
+            NSBezierPath(ovalIn: r).fill()
+            if item.label == i + 1 || hoverIdx == i {
+                color.withAlphaComponent(item.label == i + 1 ? 1 : 0.55).setStroke()
+                let ring = NSBezierPath(ovalIn: r.insetBy(dx: -3.5, dy: -3.5))
                 ring.lineWidth = 1.5
                 ring.stroke()
             }
@@ -121,6 +139,8 @@ final class LabelsMenuView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        pressIdx = nil
+        needsDisplay = true
         let p = convert(event.locationInWindow, from: nil)
         guard let i = (0..<6).first(where: { rect($0).insetBy(dx: -4, dy: -6).contains(p) }) else { return }
         let value = item.label == i + 1 ? 0 : i + 1
@@ -277,9 +297,32 @@ struct MenuTab: View {
                 Text(settings.t("trayHint")).font(.system(size: 12)).foregroundColor(.secondary)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
                     trayChip(settings.t("separatorName"), "p:sep")
-                    ForEach(allItems.filter { !list(items).contains($0) }, id: \.self) { trayChip(name($0), "p:\($0)") }
-                    ForEach(allTiles.filter { !list(tiles).contains($0) }, id: \.self) {
-                        trayChip(settings.t("copyGroup") + ": " + name($0), "q:\($0)")
+                    if !list(items).contains("group") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(settings.t("copyGroup")).font(.system(size: 11, weight: .bold)).foregroundColor(.secondary)
+                            LazyVGrid(columns: [GridItem(.fixed(44)), GridItem(.fixed(44))], spacing: 4) {
+                                ForEach(["textformat", "text.alignleft", "tag", "doc"], id: \.self) { Image(systemName: $0).frame(height: 22) }
+                            }
+                        }
+                        .padding(8)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.gray.opacity(0.2)))
+                        .draggable("p:group")
+                    }
+                    ForEach(allItems.filter { !list(items).contains($0) && $0 != "group" && $0 != "labels" }, id: \.self) { trayChip(name($0), "p:\($0)") }
+                    if !list(items).contains("labels") {
+                        HStack(spacing: 6) { ForEach(0..<6, id: \.self) { Circle().fill(Labels.colors[$0]).frame(width: 12, height: 12) } }
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(Color.gray.opacity(0.2)))
+                            .draggable("p:labels")
+                    }
+                    ForEach(allTiles.filter { !list(tiles).contains($0) }, id: \.self) { id in
+                        VStack(spacing: 3) {
+                            Image(systemName: ["title": "textformat", "description": "text.alignleft", "keywords": "tag"][id] ?? "doc")
+                            Text(name(id)).font(.system(size: 11))
+                        }
+                        .frame(minWidth: 96, minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.gray.opacity(0.2)))
+                        .draggable("q:\(id)")
                     }
                 }
             }
@@ -288,7 +331,6 @@ struct MenuTab: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(overTray ? 0.18 : 0.08)))
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
             .dropDestination(for: String.self) { d, _ in discard(d.first) } isTargeted: { overTray = $0 }
-            Spacer(minLength: 0)
         }
         .padding(16)
     }

@@ -46,7 +46,7 @@ struct LabelMenu: View {
         .popover(isPresented: $open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(0...6, id: \.self) { i in
-                    Button { item.label = i; open = false } label: {
+                    HoverRow(plain: true, action: { item.label = i; open = false }) {
                         HStack(spacing: 8) {
                             Circle().fill(i == 0 ? Color.clear : Labels.colors[i - 1])
                                 .overlay(Circle().stroke(Color.secondary, lineWidth: i == 0 ? 1.2 : 0))
@@ -55,10 +55,7 @@ struct LabelMenu: View {
                             Spacer(minLength: 12)
                             if item.label == i { Image(systemName: "checkmark").font(.system(size: 11)) }
                         }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .padding(.horizontal, 10).padding(.vertical, 4)
                 }
             }
             .padding(6)
@@ -167,5 +164,62 @@ enum Spell {
 enum FileStamp {
     static func mtime(_ url: URL) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+}
+
+// MARK: - Наведение и нажатие
+
+struct PressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+
+/// Строка списка во всплывающем окне: подсветка при наведении, клик по всей ширине
+struct HoverRow<Content: View>: View {
+    var plain = false
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+    @Environment(\.theme) var theme
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            content()
+                .foregroundColor(theme.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6)
+                    .fill(hover ? theme.accent.opacity(0.3) : (plain ? Color.clear : theme.chip)))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.1), value: hover)
+    }
+}
+
+/// Цветной кружок метки: увеличивается при наведении, сжимается при нажатии
+struct LabelDot: View {
+    let color: Color
+    let selected: Bool
+    let tip: String
+    let action: () -> Void
+    @Environment(\.theme) var theme
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            Circle().fill(color).frame(width: 14, height: 14)
+                .overlay(Circle().stroke(theme.text, lineWidth: selected ? 2 : 0))
+                .overlay(Circle().stroke(theme.text.opacity(0.5), lineWidth: hover && !selected ? 1.5 : 0).padding(-2))
+                .scaleEffect(hover ? 1.2 : 1)
+        }
+        .buttonStyle(PressStyle())
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .help(tip)
     }
 }
