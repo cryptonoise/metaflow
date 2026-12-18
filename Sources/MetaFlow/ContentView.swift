@@ -457,8 +457,24 @@ struct MainArea: View {
                         placeholder(icon: "magnifyingglass", title: settings.t("nothingFound"), text: "")
                     } else {
                         Rectangle().fill(theme.border).frame(height: 1)
-                        CardTable(state: state, settings: settings, theme: theme,
-                                  items: state.visibleItems, scrollTo: state.scrollRequest?.id)
+                        ScrollViewReader { proxy in
+                            ScrollView {
+                                LazyVStack(spacing: 12) {
+                                    ForEach(state.visibleItems) { item in
+                                        MediaRowView(item: item)
+                                    }
+                                }
+                                .padding(.horizontal, Metrics.listPadding)
+                                .padding(.top, 2)
+                                .padding(.bottom, Metrics.listPadding + 4)
+                                .background(SmoothScrollEnabler())
+                            }
+                            .onChange(of: state.scrollRequest) { _, request in
+                                if let r = request {
+                                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(r.id, anchor: .top) }
+                                }
+                            }
+                        }
                     }
                 }
             }

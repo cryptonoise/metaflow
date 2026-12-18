@@ -59,14 +59,24 @@ struct MenuTab: View {
     @EnvironmentObject var settings: AppSettings
     @AppStorage("cardMenuItems") private var items = CardMenu.items
     @AppStorage("cardMenuTiles") private var tiles = CardMenu.tiles
+    @State private var overItem: Int?
+    @State private var overTile: Int?
 
     private func move(_ value: Binding<String>, _ kind: String, _ dropped: [String], to: Int) -> Bool {
         let p = (dropped.first ?? "").split(separator: ":")
         guard p.count == 2, p[0] == kind, let from = Int(p[1]) else { return false }
         var ids = value.wrappedValue.components(separatedBy: ",")
-        ids.insert(ids.remove(at: from), at: to)
+        let moved = ids.remove(at: from)
+        ids.insert(moved, at: from < to ? to - 1 : to)   // вставка перед целевой строкой
         value.wrappedValue = ids.joined(separator: ",")
         return true
+    }
+
+    /// Полоска места вставки
+    private func insertionBar(vertical: Bool) -> some View {
+        Capsule().fill(Color.accentColor)
+            .frame(width: vertical ? 3 : nil, height: vertical ? nil : 3)
+            .padding(vertical ? .vertical : .horizontal, 2)
     }
 
     private var group: some View {
@@ -80,8 +90,9 @@ struct MenuTab: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
+                    .overlay(alignment: .leading) { if overTile == i { insertionBar(vertical: true) } }
                     .draggable("t:\(i)")
-                    .dropDestination(for: String.self) { d, _ in move($tiles, "t", d, to: i) }
+                    .dropDestination(for: String.self) { d, _ in overTile = nil; return move($tiles, "t", d, to: i) } isTargeted: { overTile = $0 ? i : (overTile == i ? nil : overTile) }
                 }
             }
         }
@@ -103,8 +114,9 @@ struct MenuTab: View {
                     }
                     .padding(.horizontal, 12)
                     .contentShape(Rectangle())
+                    .overlay(alignment: .top) { if overItem == i { insertionBar(vertical: false) } }
                     .draggable("i:\(i)")
-                    .dropDestination(for: String.self) { d, _ in move($items, "i", d, to: i) }
+                    .dropDestination(for: String.self) { d, _ in overItem = nil; return move($items, "i", d, to: i) } isTargeted: { overItem = $0 ? i : (overItem == i ? nil : overItem) }
                 }
             }
             .padding(.vertical, 6)

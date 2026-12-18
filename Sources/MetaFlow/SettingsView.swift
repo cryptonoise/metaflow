@@ -17,7 +17,7 @@ struct SettingsView: View {
                 .frame(height: 500)
                 .tabItem { Label(settings.t("tabMenu"), systemImage: "contextualmenu.and.cursorarrow") }
             LimitsTab()
-                .frame(height: 330)
+                .frame(height: 300)
                 .tabItem { Label(settings.t("tabLimits"), systemImage: "textformat.123") }
         }
         .frame(width: 600)
@@ -176,13 +176,10 @@ struct LimitsTab: View {
         VStack(spacing: 0) {
             Form {
                 Section {
-                    limitRow(settings.t("title"), $settings.limitTitle)
-                    limitRow(settings.t("description"), $settings.limitDescription)
-                    limitRow(settings.t("keywords"), $settings.limitKeywords)
-                    limitRow(settings.t("duplicates"), $settings.limitDuplicates)
-                    Text(settings.t("limitsHint"))
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
+                    limitRow(settings.t("title"), $settings.limitTitle, "tipLimitTitle")
+                    limitRow(settings.t("description"), $settings.limitDescription, "tipLimitDescription")
+                    limitRow(settings.t("keywords"), $settings.limitKeywords, "tipLimitKeywords")
+                    limitRow(settings.t("duplicates"), $settings.limitDuplicates, "tipLimitDuplicates")
                 }
             }
             .formStyle(.grouped)
@@ -197,7 +194,7 @@ struct LimitsTab: View {
         }
     }
 
-    private func limitRow(_ label: String, _ value: Binding<Int>) -> some View {
+    private func limitRow(_ label: String, _ value: Binding<Int>, _ tip: String) -> some View {
         LabeledContent(label) {
             HStack(spacing: 8) {
                 TextField("", value: value, format: .number)
@@ -207,6 +204,7 @@ struct LimitsTab: View {
                     .labelsHidden()
             }
         }
+        .help(settings.t(tip))
     }
 }
 
