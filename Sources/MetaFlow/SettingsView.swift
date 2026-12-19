@@ -134,6 +134,7 @@ struct CopyrightTab: View {
     @State private var draft = ""
     @State private var showHint = false
     @State private var hintID = 0
+    @FocusState private var focused: Bool
 
     /// Пробел первым символом не вводится: сразу удаляется (в том числе при вставке), показывается подсказка
     private func sanitize(_ new: String) {
@@ -163,11 +164,23 @@ struct CopyrightTab: View {
                 Toggle(settings.t("settingsCopyrightToggle"), isOn: $settings.copyrightEnabled)
                     .toggleStyle(.switch)
                 VStack(alignment: .leading, spacing: 8) {
+                    // Поле на всю ширину группы; рамка рисуется на самом поле и повторяет его скругление
                     TextField("", text: $draft, prompt: Text(settings.t("settingsCopyrightPlaceholder")))
-                        .textFieldStyle(.roundedBorder)
-                        .overlay(RoundedRectangle(cornerRadius: Metrics.rField)
-                            .stroke(Theme.bad, lineWidth: showHint ? 1.5 : 0))
+                        .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .focused($focused)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: Metrics.rField, style: .continuous).fill(theme.field))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: Metrics.rField, style: .continuous)
+                                .stroke(showHint ? Theme.bad : (focused ? theme.accent : theme.border),
+                                        lineWidth: showHint || focused ? 1.5 : 1)
+                        )
                         .disabled(!settings.copyrightEnabled)
+                        .opacity(settings.copyrightEnabled ? 1 : 0.5)
                     if settings.copyrightEnabled {
                         // Итог: что именно будет записано в файлы
                         if showHint {
