@@ -27,19 +27,34 @@ jobs:
           sed -i "0,/^version = .*/s//version = \"$SEMVER\"/" windows/src-tauri/Cargo.toml
           echo "▸ MetaFlow $V (Windows, $SEMVER)"
 
-      - name: ExifTool (последняя версия с exiftool.org)
+      - name: ExifTool (последняя версия для Windows)
         run: |
-          VER=$(curl -fsSL --retry 5 --retry-delay 3 https://exiftool.org/ver.txt | tr -d '\r\n ')
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MetaFlow-CI"
+          fail() { echo "::error::ExifTool: $1"; exit 1; }
+          # 1. номер последней версии: exiftool.org, запасной вариант — теги на GitHub
+          VER=$(curl -sL --retry 3 --max-time 30 -A "$UA" https://exiftool.org/ver.txt | tr -d '\r\n ' | grep -E '^[0-9]+\.[0-9]+$' || true)
+          if [ -z "$VER" ]; then
+            VER=$(curl -sL --retry 3 --max-time 30 "https://api.github.com/repos/exiftool/exiftool/tags?per_page=100" \
+              | grep -oE '"name": *"[0-9]+\.[0-9]+"' | grep -oE '[0-9]+\.[0-9]+' | sort -V | tail -1 || true)
+          fi
+          [ -n "$VER" ] || fail "не удалось определить последнюю версию"
           echo "▸ ExifTool $VER"
-          curl -fsSL --retry 5 --retry-delay 3 -o et.zip "https://exiftool.org/exiftool-${VER}_64.zip"
+          # 2. архив для Windows x64: exiftool.org, запасной вариант — SourceForge
+          ok=0
+          for URL in "https://exiftool.org/exiftool-${VER}_64.zip" "https://sourceforge.net/projects/exiftool/files/exiftool-${VER}_64.zip/download"; do
+            CODE=$(curl -sL --retry 3 --max-time 120 -A "$UA" -o et.zip -w '%{http_code}' "$URL" || true)
+            echo "  $URL -> HTTP $CODE, $(wc -c < et.zip 2>/dev/null || echo 0) байт"
+            if [ "$CODE" = "200" ] && unzip -tq et.zip >/dev/null 2>&1; then ok=1; break; fi
+          done
+          [ "$ok" = 1 ] || fail "не удалось скачать exiftool-${VER}_64.zip (ни с exiftool.org, ни с SourceForge)"
           mkdir et_tmp && unzip -q et.zip -d et_tmp
-          EXE=$(find et_tmp -name 'exiftool(-k).exe' | head -1)
-          [ -n "$EXE" ] || { echo "::error::В архиве ExifTool нет exiftool(-k).exe"; ls -R et_tmp | head -20; exit 1; }
+          EXE=$(find et_tmp -iname 'exiftool(-k).exe' | head -1)
+          [ -n "$EXE" ] || fail "в архиве нет exiftool(-k).exe: $(find et_tmp -maxdepth 2 | head -8 | tr '\n' ' ')"
           SRC=$(dirname "$EXE")
           mkdir -p windows/exiftool
           cp -R "$SRC"/. windows/exiftool/
           mv "windows/exiftool/exiftool(-k).exe" windows/exiftool/exiftool.exe
-          ./windows/exiftool/exiftool.exe -ver
+          ./windows/exiftool/exiftool.exe -ver || fail "exiftool.exe не запускается"
 
       - uses: actions/setup-node@v4
         with:
