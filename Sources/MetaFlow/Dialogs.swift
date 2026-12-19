@@ -102,15 +102,19 @@ extension View {
 
 struct DialogButtonStyle: ButtonStyle {
     var primary = false
+    var soft = false        // второстепенная кнопка с мягким акцентным фоном (отличается от «Отмены»)
+    var compact = false     // узкая кнопка для маленьких окон и поповеров
 
     func makeBody(configuration: Configuration) -> some View {
-        DialogButtonBody(configuration: configuration, primary: primary)
+        DialogButtonBody(configuration: configuration, primary: primary, soft: soft, compact: compact)
     }
 }
 
 private struct DialogButtonBody: View {
     let configuration: ButtonStyleConfiguration
     let primary: Bool
+    let soft: Bool
+    let compact: Bool
     @Environment(\.theme) var theme
     @Environment(\.isEnabled) var isEnabled
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -121,15 +125,18 @@ private struct DialogButtonBody: View {
             return theme.accent.opacity(configuration.isPressed ? 0.7 : (hovering ? 0.88 : 1))
         }
         if configuration.isPressed { return theme.accent.opacity(0.35) }
+        if soft { return theme.accent.opacity(hovering ? 0.28 : 0.18) }
         return hovering ? theme.accent.opacity(0.16) : theme.field
     }
 
     var body: some View {
         configuration.label
             .font(.system(size: 14, weight: primary ? .semibold : .medium))
-            .padding(.horizontal, 20)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, compact ? 14 : 20)
             .padding(.vertical, 8)
-            .frame(minWidth: 110)
+            .frame(minWidth: compact ? 0 : 110)
             .background(fill)
             .foregroundColor(primary ? .white : theme.text)
             .overlay {

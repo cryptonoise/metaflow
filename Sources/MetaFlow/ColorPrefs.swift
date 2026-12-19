@@ -55,7 +55,7 @@ private struct ColorWheel: View {
     }
 }
 
-/// Цветной индикатор: по клику открывается палитра готовых цветов и цветовой круг, внизу «Отмена» и «Применить»
+/// Цветной индикатор: по клику открывается палитра готовых цветов и цветовой круг, внизу «Сброс», «Отмена» и «ОК»
 struct ColorSwatchButton: View {
     let title: String
     let key: String
@@ -92,12 +92,12 @@ struct ColorSwatchButton: View {
         }
         .buttonStyle(PressStyle())
         .help(settings.t("colorTip"))
+        .accessibilityLabel(title)
         .id(key)
         .onChange(of: open) { if $0 { load(hex) } }
         .popover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
+            VStack(spacing: 14) {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 10) {
                     ForEach(KWColors.presets, id: \.self) { p in
                         Button { load(p) } label: {
                             Circle().fill(Color(nsColor: NSColor(hexString: p))).frame(width: 24, height: 24)
@@ -110,21 +110,26 @@ struct ColorSwatchButton: View {
                 Divider()
                 HStack(alignment: .center, spacing: 14) {
                     ColorWheel(hue: $hue, sat: $sat, bri: bri)
+                    // правая колонка тянется до правого края окна — по нему же заканчивается кнопка «ОК»
                     VStack(alignment: .leading, spacing: 8) {
-                        RoundedRectangle(cornerRadius: 6).fill(pending).frame(width: 60, height: 34)
-                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.5), lineWidth: 1))
+                        RoundedRectangle(cornerRadius: 7).fill(pending).frame(maxWidth: .infinity).frame(height: 36)
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.gray.opacity(0.5), lineWidth: 1))
                         Text(pending.hexValue).font(.system(size: 12).monospaced()).foregroundColor(.secondary)
-                        Slider(value: $bri, in: 0.3...1).frame(width: 90)
+                        Slider(value: $bri, in: 0.3...1).frame(maxWidth: .infinity)
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                HStack {
+                HStack(spacing: 8) {
+                    // «Сброс» — к цвету по умолчанию (он есть в палитре сверху)
                     Button { hex = fallback; open = false } label: { Text(settings.t("colorReset")) }
-                        .buttonStyle(DialogButtonStyle())
-                    Spacer()
+                        .buttonStyle(DialogButtonStyle(soft: true, compact: true))
+                    Spacer(minLength: 0)
                     Button { open = false } label: { Text(settings.t("cancel")) }
-                        .buttonStyle(DialogButtonStyle())
+                        .buttonStyle(DialogButtonStyle(compact: true))
+                        .keyboardShortcut(.cancelAction)
                     Button { hex = pending.hexValue; open = false } label: { Text(settings.t("colorApply")) }
-                        .buttonStyle(DialogButtonStyle(primary: true))
+                        .buttonStyle(DialogButtonStyle(primary: true, compact: true))
+                        .keyboardShortcut(.defaultAction)
                 }
             }
             .padding(14)
