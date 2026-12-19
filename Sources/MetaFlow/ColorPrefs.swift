@@ -1,0 +1,135 @@
+import SwiftUI
+import AppKit
+
+/// Цвета выделения в блоках ключевых слов (хранятся как #RRGGBB)
+enum KWColors {
+    static let top10 = "#F8D5C0"   // персик
+    static let dup = "#C9A8F0"     // сирень
+    static let spell = "#E5484D"   // красный
+    static let presets = ["#F8D5C0", "#F4C4BE", "#F7E3A8", "#F2C84B", "#BFE36A", "#B8E0C8",
+                          "#C9E0F5", "#DCD3F2", "#C9A8F0", "#F5B26B", "#F29B9B", "#E5484D"]
+}
+
+extension NSColor {
+    convenience init(hexString s: String) {
+        let v = UInt32(s.replacingOccurrences(of: "#", with: ""), radix: 16) ?? 0
+        self.init(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255,
+                  blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+    var hexString: String {
+        let c = usingColorSpace(.sRGB) ?? self
+        return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()),
+                      Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
+}
+
+/// Цветовой круг: оттенок по углу, насыщенность по расстоянию от центра
+private struct ColorWheel: View {
+    @Binding var hue: Double
+    @Binding var sat: Double
+    let bri: Double
+    private let size: CGFloat = 150
+
+    var body: some View {
+        ZStack {
+            Circle().fill(AngularGradient(gradient: Gradient(colors: (0...12).map { Color(hue: Double($0) / 12, saturation: 1, brightness: 1) }),
+                                          center: .center))
+            Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: size / 2))
+            Circle().fill(Color.black.opacity(1 - bri))
+            Circle()
+                .stroke(Color.white, lineWidth: 2)
+                .background(Circle().fill(Color(hue: hue, saturation: sat, brightness: bri)))
+                .shadow(radius: 1.5)
+                .frame(width: 16, height: 16)
+                .offset(x: cos(hue * 2 * .pi) * sat * size / 2, y: sin(hue * 2 * .pi) * sat * size / 2)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+            let dx = v.location.x - size / 2, dy = v.location.y - size / 2
+            var a = atan2(dy, dx) / (2 * .pi)
+            if a < 0 { a += 1 }
+            hue = a
+            sat = min(1, sqrt(dx * dx + dy * dy) / (size / 2))
+        })
+    }
+}
+
+/// Цветной индикатор: по клику открывается палитра готовых цветов и цветовой круг, внизу «Отмена» и «Применить»
+struct ColorSwatchButton: View {
+    let title: String
+    let key: String
+    let fallback: String
+    @AppStorage private var hex: String
+    @EnvironmentObject var settings: AppSettings
+    @State private var open = false
+    @State private var hue = 0.0
+    @State private var sat = 0.0
+    @State private var bri = 1.0
+
+    init(title: String, key: String, fallback: String) {
+        self.title = title
+        self.key = key
+        self.fallback = fallback
+        _hex = AppStorage(wrappedValue: fallback, key)
+    }
+
+    private var pending: Color { Color(hue: hue, saturation: sat, brightness: bri) }
+
+    private func load(_ h: String) {
+        let c = NSColor(hexString: h).usingColorSpace(.sRGB) ?? .white
+        var hh: CGFloat = 0, ss: CGFloat = 0, bb: CGFloat = 0
+        c.getHue(&hh, saturation: &ss, brightness: &bb, alpha: nil)
+        hue = Double(hh); sat = Double(ss); bri = Double(bb)
+    }
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Color(nsColor: NSColor(hexString: hex)))
+                .frame(width: 22, height: 22)
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.gray.opacity(0.6), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .help(settings.t("colorTip"))
+        .onChange(of: open) { if $0 { load(hex) } }
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 8) {
+                    ForEach(KWColors.presets, id: \.self) { p in
+                        Button { load(p) } label: {
+                            Circle().fill(Color(nsColor: NSColor(hexString: p))).frame(width: 24, height: 24)
+                                .overlay(Circle().stroke(Color.gray.opacity(0.5), lineWidth: 1))
+                                .overlay(Circle().stroke(Color.accentColor, lineWidth: pending.hexValue == p ? 2.5 : 0).padding(-3))
+                        }
+                        .buttonStyle(PressStyle())
+                    }
+                }
+                Divider()
+                HStack(alignment: .center, spacing: 14) {
+                    ColorWheel(hue: $hue, sat: $sat, bri: bri)
+                    VStack(alignment: .leading, spacing: 8) {
+                        RoundedRectangle(cornerRadius: 6).fill(pending).frame(width: 60, height: 34)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.5), lineWidth: 1))
+                        Text(pending.hexValue).font(.system(size: 12).monospaced()).foregroundColor(.secondary)
+                        Slider(value: $bri, in: 0.3...1).frame(width: 90)
+                    }
+                }
+                HStack {
+                    Spacer()
+                    Button { open = false } label: { Text(settings.t("cancel")) }
+                        .buttonStyle(DialogButtonStyle())
+                    Button { hex = pending.hexValue; open = false } label: { Text(settings.t("colorApply")) }
+                        .buttonStyle(DialogButtonStyle(primary: true))
+                }
+            }
+            .padding(14)
+            .frame(width: 290)
+        }
+    }
+}
+
+extension Color {
+    var hexValue: String { NSColor(self).hexString }
+}

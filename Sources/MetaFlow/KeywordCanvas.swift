@@ -14,6 +14,10 @@ final class KeywordCanvas: NSView, NSDraggingSource {
     var k: CGFloat = 1
     var numbers = true
     var top10 = true
+    var dupOn = true
+    var top10Color = NSColor(hexString: KWColors.top10)
+    var dupColor = NSColor(hexString: KWColors.dup)
+    var spellColor = NSColor(hexString: KWColors.spell)
     var spell = true
     var dark = false
     var chipColor = NSColor.gray
@@ -102,7 +106,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
                         let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            (top10 && i < 10 ? coral.withAlphaComponent(0.45)
+            (top10 && i < 10 ? top10Color.withAlphaComponent(dark ? 0.5 : 1)
                 : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor)).setFill()
             r.fill()
             let x = r.minX + leading
@@ -125,8 +129,8 @@ final class KeywordCanvas: NSView, NSDraggingSource {
             for tok in Duplicates.tokens(kw) {
                 let ts = tok.text as NSString
                 let w = ts.size(withAttributes: attrs).width
-                if tok.word && Duplicates.isRepeated(tok.text, in: repeated) {
-                    NSColor.systemYellow.withAlphaComponent(dark ? 0.55 : 0.85).setFill()
+                if dupOn && tok.word && Duplicates.isRepeated(tok.text, in: repeated) {
+                    dupColor.withAlphaComponent(dark ? 0.6 : 0.9).setFill()
                     NSBezierPath(roundedRect: NSRect(x: cx - 2 * k, y: ty - k, width: w + 4 * k, height: tsz.height + 2 * k),
                                  xRadius: 4, yRadius: 4).fill()
                 }
@@ -144,7 +148,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
                     wave.line(to: NSPoint(x: px, y: base + (up ? -1.5 : 1.5) * k))
                     up.toggle()
                 }
-                NSColor.systemRed.setStroke()
+                spellColor.setStroke()
                 wave.lineWidth = 1
                 wave.stroke()
             }
@@ -261,6 +265,10 @@ final class KeywordCanvas: NSView, NSDraggingSource {
 }
 
 struct KeywordCanvasView: NSViewRepresentable {
+    @AppStorage("highlightDups") private var dupOn = true
+    @AppStorage("colorTop10") private var colorTop10 = KWColors.top10
+    @AppStorage("colorDup") private var colorDup = KWColors.dup
+    @AppStorage("colorSpell") private var colorSpell = KWColors.spell
     @AppStorage("highlightTop10") private var top10 = true
     @ObservedObject var item: MediaItem
     @EnvironmentObject var state: AppState
@@ -281,6 +289,10 @@ struct KeywordCanvasView: NSViewRepresentable {
         v.k = scale
         v.numbers = numbers
         v.top10 = top10
+        v.dupOn = dupOn
+        v.top10Color = NSColor(hexString: colorTop10)
+        v.dupColor = NSColor(hexString: colorDup)
+        v.spellColor = NSColor(hexString: colorSpell)
         v.spell = spell
         v.dark = theme.isDark
         v.chipColor = NSColor(theme.chip)

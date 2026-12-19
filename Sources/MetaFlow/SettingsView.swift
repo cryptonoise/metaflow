@@ -32,6 +32,7 @@ struct AppearanceTab: View {
     @AppStorage("showKeywordNumbers") private var numbers = true
     @AppStorage("spellCheck") private var spell = true
     @AppStorage("highlightTop10") private var top10 = true
+    @AppStorage("highlightDups") private var dups = true
     @EnvironmentObject var settings: AppSettings
     private let columns = [GridItem(.adaptive(minimum: 130), spacing: 12)]
 
@@ -92,8 +93,24 @@ struct AppearanceTab: View {
                 .padding(.vertical, 2)
             }
             Toggle(settings.t("kwNumbers"), isOn: $numbers)
-            Toggle(settings.t("kwTop10"), isOn: $top10)
-            Toggle(settings.t("spellCheck"), isOn: $spell)
+            Toggle(isOn: $top10) {
+                HStack(spacing: 10) {
+                    ColorSwatchButton(title: settings.t("kwTop10"), key: "colorTop10", fallback: KWColors.top10)
+                    Text(settings.t("kwTop10"))
+                }
+            }
+            Toggle(isOn: $spell) {
+                HStack(spacing: 10) {
+                    ColorSwatchButton(title: settings.t("spellCheck"), key: "colorSpell", fallback: KWColors.spell)
+                    Text(settings.t("spellCheck"))
+                }
+            }
+            Toggle(isOn: $dups) {
+                HStack(spacing: 10) {
+                    ColorSwatchButton(title: settings.t("kwDups"), key: "colorDup", fallback: KWColors.dup)
+                    Text(settings.t("kwDups"))
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
