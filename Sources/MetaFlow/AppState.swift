@@ -53,7 +53,7 @@ final class AppState: ObservableObject {
 
     @Published var openFolders: [FolderRef] = [] { didSet { refreshVisible() } }
     @Published var selected: FolderRef? { didSet { refreshVisible() } }
-    @Published private(set) var itemsByFolder: [String: [MediaItem]] = [:] { didSet { refreshVisible() } }
+    @Published var itemsByFolder: [String: [MediaItem]] = [:] { didSet { refreshVisible() } }
     @Published private(set) var loading: Set<String> = []
     @Published private(set) var loadErrors: [String: String] = [:]
     @Published private(set) var dirtyCount = 0
