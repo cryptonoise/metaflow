@@ -158,7 +158,7 @@ final class AppSettings: ObservableObject {
         language = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .ru
         themeID = d.string(forKey: "themeID") ?? "dark"
         copyrightEnabled = d.bool(forKey: "copyrightEnabled")
-        copyrightText = d.string(forKey: "copyrightText") ?? ""
+        copyrightText = String((d.string(forKey: "copyrightText") ?? "").drop(while: { $0.isWhitespace }))
         favorites = d.stringArray(forKey: "favorites") ?? []
         thumbSize = (d.object(forKey: "thumbSize") as? Double) ?? 200
         limitTitle = max(1, (d.object(forKey: "limitTitle") as? Int) ?? Limits.defaultTitle)
@@ -285,10 +285,11 @@ final class AppSettings: ObservableObject {
         favorites.removeAll { $0 == path }
     }
 
-    /// Текст copyright, который нужно писать в файлы (nil — не писать).
+    /// Текст copyright, который нужно писать в файлы (nil — тумблер выключен, поле не трогаем).
+    /// Тумблер включён, а текста нет — возвращается пустая строка: поле в файлах перезаписывается пустотой.
     var activeCopyright: String? {
-        let t = copyrightText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (copyrightEnabled && !t.isEmpty) ? t : nil
+        guard copyrightEnabled else { return nil }
+        return copyrightText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func t(_ key: String) -> String { Loc.t(key, language) }
@@ -367,7 +368,7 @@ extension AppSettings {
         if let v = s.language, let l = AppLanguage(rawValue: v) { language = l }
         if let v = s.theme, Theme.all.contains(where: { $0.id == v }) { themeID = v }
         if let v = s.copyrightEnabled { copyrightEnabled = v }
-        if let v = s.copyrightText { copyrightText = v }
+        if let v = s.copyrightText { copyrightText = String(v.drop(while: { $0.isWhitespace })) }
         if let v = s.limitDuplicates { limitDuplicates = max(1, v) }
         if let v = s.showKeywordNumbers { UserDefaults.standard.set(v, forKey: "showKeywordNumbers") }
         if let v = s.cardMenuItems { UserDefaults.standard.set(v, forKey: "cardMenuItems") }
@@ -628,8 +629,9 @@ enum Loc {
         "settingsTitle": ("Настройки", "Settings"),
         "mdCopyAll": ("Копировать все", "Copy All"),
         "mdCopied": ("Скопировано", "Copied"),
-        "copyrightSet": ("Текст введён и будет записываться в файлы", "Text is set and will be written to files"),
-        "copyrightEmpty": ("Поле пустое: copyright записываться не будет", "The field is empty: no copyright will be written"),
+        "copyrightSet": ("В файлы будет записано:", "Will be written to files:"),
+        "copyrightEmpty": ("Поле Copyright в файлах будет очищено", "The Copyright field in files will be cleared"),
+        "copyrightLeadingSpace": ("Текст не может начинаться с пробела", "Text cannot start with a space"),
         "ctxCopy": ("Копировать все поля", "Copy All Fields"),
         "ctxPaste": ("Вставить все поля", "Paste All Fields"),
         "ctxEdit": ("Редактировать", "Edit"),

@@ -12,7 +12,8 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
-                .frame(height: 150)
+                .frame(minHeight: 190)
+                .fixedSize(horizontal: false, vertical: true)
                 .tabItem { Label(settings.t("tabCopyright"), systemImage: "c.circle") }
             MenuTab()
                 .fixedSize(horizontal: false, vertical: true)
@@ -128,45 +129,68 @@ struct TickSlider: NSViewRepresentable {
 // MARK: - Copyright
 
 struct CopyrightTab: View {
-    @State private var draft = ""
-    @FocusState private var focused: Bool
-
-    private func commit() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty { settings.copyrightText = text }
-    }
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @State private var draft = ""
+    @State private var showHint = false
+    @State private var hintID = 0
+
+    /// Пробел первым символом не вводится: сразу удаляется (в том числе при вставке), показывается подсказка
+    private func sanitize(_ new: String) {
+        let stripped = String(new.drop(while: { $0.isWhitespace }))
+        if stripped != new {
+            draft = stripped
+            flashHint()
+        }
+        if settings.copyrightText != stripped { settings.copyrightText = stripped }   // сохраняется сразу, без Enter
+    }
+
+    private func flashHint() {
+        hintID += 1
+        showHint = true
+        let id = hintID
+        Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if hintID == id { showHint = false }
+        }
+    }
+
+    private var trimmed: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Form {
             Section {
                 Toggle(settings.t("settingsCopyrightToggle"), isOn: $settings.copyrightEnabled)
                     .toggleStyle(.switch)
-                Group {
-                    if settings.copyrightText.isEmpty {
-                        TextField("", text: $draft, prompt: Text(settings.t("settingsCopyrightPlaceholder")))
-                            .focused($focused)
-                            .onSubmit(commit)
-                            .onChange(of: focused) { if !$0 { commit() } }
-                    } else {
-                        HStack(spacing: 6) {
-                            Text(settings.copyrightText).font(.system(size: 13))
-                            Button { draft = ""; settings.copyrightText = "" } label: {
-                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
-                            }
-                            .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 8) {
+                    TextField("", text: $draft, prompt: Text(settings.t("settingsCopyrightPlaceholder")))
+                        .textFieldStyle(.roundedBorder)
+                        .overlay(RoundedRectangle(cornerRadius: Metrics.rField)
+                            .stroke(Theme.bad, lineWidth: showHint ? 1.5 : 0))
+                        .disabled(!settings.copyrightEnabled)
+                    if settings.copyrightEnabled {
+                        // Итог: что именно будет записано в файлы
+                        if showHint {
+                            Label(settings.t("copyrightLeadingSpace"), systemImage: "exclamationmark.triangle.fill")
+                                .foregroundColor(Theme.bad)
+                        } else if trimmed.isEmpty {
+                            Label(settings.t("copyrightEmpty"), systemImage: "exclamationmark.triangle.fill")
+                                .foregroundColor(Theme.warn)
+                        } else {
+                            Label(settings.t("copyrightSet") + " " + trimmed, systemImage: "checkmark.circle.fill")
+                                .foregroundColor(Theme.good)
                         }
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).fill(theme.chip))
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .disabled(!settings.copyrightEnabled)
+                .font(.system(size: 12))
+                .animation(.easeOut(duration: 0.15), value: showHint)
             }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
+        .onAppear { draft = String(settings.copyrightText.drop(while: { $0.isWhitespace })) }
+        .onChange(of: draft) { _, new in sanitize(new) }
+        .onChange(of: settings.copyrightText) { _, new in if new != draft { draft = new } }
     }
 }
 
