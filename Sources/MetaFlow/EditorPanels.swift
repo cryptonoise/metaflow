@@ -58,14 +58,7 @@ struct EditorBottom: View {
             if tab == 0 {
                 if auto { EditorFields(item: item) } else { ScrollView { EditorFields(item: item) } }
             } else {
-                // ширину столбцов можно менять мышью
-                let rows = tab == 1 ? info : all
-                let first = min(420, max(80, (rows.map { textWidth($0.name) }.max() ?? 100) + 24))
-                Table(rows) {
-                    TableColumn(settings.t("mdFieldName"), value: \.name).width(min: 70, ideal: first, max: 520)
-                    TableColumn(settings.t("mdValue"), value: \.value)
-                }
-                .id("\(tab)-\(rows.count)")
+                MetaTable(rows: tab == 1 ? info : all)
                 .frame(minHeight: auto ? 260 : 0)
             }
         }
@@ -109,5 +102,56 @@ struct EditorBottom: View {
             pairs.append((settings.t("infoResolution"), "\(w)×\(h)"))
         }
         return pairs.map { MetaRow(group: "File", name: $0.0, value: $0.1) }
+    }
+}
+
+/// Таблица «Поле / Параметр»: первый столбец по ширине самого длинного названия, границу можно сдвинуть мышью
+struct MetaTable: View {
+    let rows: [MetaRow]
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+    @State private var custom: CGFloat?
+    @State private var start: CGFloat?
+
+    private var width: CGFloat {
+        custom ?? min(340, (rows.map { textWidth($0.name) }.max() ?? 80) + 14)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text(settings.t("mdFieldName")).frame(width: width, alignment: .leading)
+                Rectangle().fill(theme.border).frame(width: 1, height: 14)
+                    .padding(.horizontal, 5)
+                    .contentShape(Rectangle().inset(by: -4))
+                    .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                    .gesture(DragGesture(minimumDistance: 1)
+                        .onChanged { v in
+                            if start == nil { start = width }
+                            custom = min(520, max(70, (start ?? width) + v.translation.width))
+                        }
+                        .onEnded { _ in start = nil })
+                Text(settings.t("mdValue")).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundColor(theme.secondary)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            Divider()
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+                        HStack(alignment: .top, spacing: 11) {
+                            Text(r.name).frame(width: width, alignment: .leading)
+                            Text(r.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .font(.system(size: 13))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(i % 2 == 0 ? Color.clear : theme.field.opacity(0.5))
+                    }
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: Metrics.rSmallCard).fill(theme.field.opacity(0.35)))
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
     }
 }

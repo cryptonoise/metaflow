@@ -131,7 +131,19 @@ final class RoundedScroller: NSScroller {
         let r = slotRect.insetBy(dx: 2, dy: 0)
         guard r.width > 0, r.height > 0 else { return }
         let path = NSBezierPath(roundedRect: r, xRadius: r.width / 2, yRadius: r.width / 2)
-        NSColor.separatorColor.withAlphaComponent(0.25).setFill()
+        NSColor.separatorColor.withAlphaComponent(0.1).setFill()
         path.fill()
+    }
+
+    /// Ползунок как матовое стекло: полупрозрачная заливка и светлая кромка
+    override func drawKnob() {
+        let r = rect(for: .knob).insetBy(dx: 2.5, dy: 1)
+        guard r.width > 0, r.height > 0 else { return }
+        let path = NSBezierPath(roundedRect: r, xRadius: r.width / 2, yRadius: r.width / 2)
+        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        path.fill()
+        NSColor.white.withAlphaComponent(0.35).setStroke()
+        path.lineWidth = 1
+        path.stroke()
     }
 }

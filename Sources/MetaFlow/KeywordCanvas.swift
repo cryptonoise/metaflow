@@ -98,12 +98,11 @@ final class KeywordCanvas: NSView, NSDraggingSource {
         let numFont = NSFont.monospacedDigitSystemFont(ofSize: 10 * k, weight: .semibold)
         for (i, r) in rects.enumerated() where r.intersects(dirty) {
             let kw = keywords[i]
-            let isDup = Duplicates.hasRepeated(kw, in: repeated)
-            let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
+                        let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            (isDup ? NSColor.systemYellow.withAlphaComponent(dark ? 0.42 : 0.65) : (i < 10 ? coral.withAlphaComponent(0.45)
-                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor))).setFill()
+            (i < 10 ? coral.withAlphaComponent(0.45)
+                : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor)).setFill()
             r.fill()
             let x = r.minX + leading
             if numbers {
@@ -120,7 +119,19 @@ final class KeywordCanvas: NSView, NSDraggingSource {
             let t = kw as NSString
             let tsz = t.size(withAttributes: attrs)
             let ty = r.midY - tsz.height / 2
-            t.draw(at: NSPoint(x: x, y: ty), withAttributes: attrs)
+            // маркер рисуется только за повторяющимся словом, остальные слова фразы остаются как есть
+            var cx = x
+            for tok in Duplicates.tokens(kw) {
+                let ts = tok.text as NSString
+                let w = ts.size(withAttributes: attrs).width
+                if tok.word && Duplicates.isRepeated(tok.text, in: repeated) {
+                    NSColor.systemYellow.withAlphaComponent(dark ? 0.55 : 0.85).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: cx - 2 * k, y: ty - k, width: w + 4 * k, height: tsz.height + 2 * k),
+                                 xRadius: 4, yRadius: 4).fill()
+                }
+                ts.draw(at: NSPoint(x: cx, y: ty), withAttributes: attrs)
+                cx += w
+            }
             if spell && Spell.wrong(kw) {
                 // ошибка орфографии: красная волнистая линия
                 let wave = NSBezierPath()

@@ -349,15 +349,13 @@ struct FolderRow: View {
     private var icon: String {
         let items = state.itemsByFolder[ref.path] ?? []
         let videos = items.filter { $0.kind == .video }.count
-        let onlyVideo = !items.isEmpty && videos == items.count
-        let mixed = videos > 0 && videos < items.count
-        if ref.isLooseFiles {
-            if onlyVideo { return "film" }
-            return mixed ? "rectangle.stack" : "camera"
+        if depth == 0 && isFavorite && !ref.isLooseFiles { return "star.fill" }
+        // папка с подпапками — обычная папка; иначе значок по содержимому
+        if (ref.isLooseFiles || state.children(of: ref).isEmpty) && !items.isEmpty {
+            if videos == items.count { return "film" }
+            return videos == 0 ? "camera" : "photo.on.rectangle"
         }
-        if depth > 0 { return onlyVideo ? "film" : "folder" }
-        if isFavorite { return "star.fill" }
-        return onlyVideo ? "film.stack" : "folder.fill"
+        return depth == 0 ? "folder.fill" : "folder"
     }
 
     /// Разрешаем перенос строки после «_», «-», «.», чтобы длинные имена переносились аккуратно
@@ -589,31 +587,56 @@ struct QuickToolbar: View {
     }
 }
 
-/// Предпросмотр CSV перед записью файла
+/// Предпросмотр CSV перед записью файла (в стиле окна «Все метаданные»)
 struct CSVPreviewView: View {
     let rows: [[String]]
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
 
-    private struct Row: Identifiable { let id: Int; let c: [String] }
+    private var firstWidth: CGFloat {
+        min(300, max(110, (rows.dropFirst().map { textWidth($0.first ?? "") }.max() ?? 120) + 12))
+    }
+
+    private func line(_ c: [String], header: Bool) -> some View {
+        HStack(spacing: 12) {
+            ForEach(Array(c.enumerated()), id: \.offset) { i, v in
+                Text(v).lineLimit(1)
+                    .frame(width: i == 0 ? firstWidth : nil, alignment: .leading)
+                    .frame(maxWidth: i == 0 ? nil : .infinity, alignment: .leading)
+            }
+        }
+        .font(.system(size: header ? 12 : 13, weight: header ? .semibold : .regular))
+        .foregroundColor(header ? theme.secondary : theme.text)
+    }
 
     var body: some View {
-        let data = rows.dropFirst().enumerated().map { Row(id: $0.offset, c: $0.element) }
-        VStack(spacing: 12) {
-            Table(data) {
-                TableColumn(rows[0][0]) { Text($0.c[0]).lineLimit(1) }.width(min: 120, ideal: 200)
-                TableColumn(rows[0][1]) { Text($0.c[1]).lineLimit(1) }.width(min: 120, ideal: 200)
-                TableColumn(rows[0][2]) { Text($0.c[2]).lineLimit(1) }.width(min: 120, ideal: 240)
-                TableColumn(rows[0][3]) { Text($0.c[3]).lineLimit(1) }
+        VStack(alignment: .leading, spacing: 12) {
+            line(rows[0], header: true).padding(.horizontal, 12)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(rows.dropFirst().enumerated()), id: \.offset) { i, r in
+                        line(r, header: false)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(i % 2 == 0 ? Color.clear : theme.field.opacity(0.35))
+                    }
+                }
             }
-            .frame(width: 860, height: 380)
+            .frame(width: 860, height: 470)
+            .background(RoundedRectangle(cornerRadius: Metrics.rSmallCard).fill(theme.field.opacity(0.5)))
+            .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
+
             HStack {
                 Spacer()
-                Button(settings.t("cancel")) { state.csvPreview = nil }
-                Button(settings.t("csvExportBtn")) { state.commitCSVExport(rows) }
+                Button { state.csvPreview = nil } label: { Text(settings.t("cancel")) }
+                    .buttonStyle(DialogButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                Button { state.commitCSVExport(rows) } label: { Text(settings.t("csvExportBtn")) }
+                    .buttonStyle(DialogButtonStyle(primary: true))
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(16)
+        .padding(18)
     }
 }
