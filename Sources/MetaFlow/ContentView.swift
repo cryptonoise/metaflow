@@ -642,12 +642,15 @@ struct CSVPreviewView: View {
     @State private var custom: [Int: CGFloat] = [:]
     @State private var dragStart: [Int: CGFloat] = [:]
 
-    /// Начальная ширина столбцов по содержимому (последний столбец занимает остаток)
+    /// Начальная ширина столбцов по содержимому (с ограничением, чтобы длинные тексты не раздували окно)
     private func defaultWidth(_ i: Int) -> CGFloat {
         let w = (rows.map { textWidth($0[i], weight: .regular) }.max() ?? 100) + 14
-        return min(i == 0 ? 320 : 260, max(90, w))
+        return min([300, 280, 300, 380][min(i, 3)], max(90, w))
     }
     private func width(_ i: Int) -> CGFloat { custom[i] ?? defaultWidth(i) }
+
+    private var columns: Int { rows[0].count }
+    private var contentWidth: CGFloat { (0..<columns).map(width).reduce(0, +) + CGFloat(columns - 1) * 11 + 24 }
 
     private func handle(_ i: Int, header: Bool) -> some View {
         Group {
@@ -671,12 +674,8 @@ struct CSVPreviewView: View {
     private func line(_ c: [String], header: Bool) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(c.enumerated()), id: \.offset) { i, v in
-                if i < c.count - 1 {
-                    Text(v).lineLimit(1).frame(width: width(i), alignment: .leading)
-                    handle(i, header: header)
-                } else {
-                    Text(v).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                }
+                Text(v).lineLimit(1).truncationMode(.tail).frame(width: width(i), alignment: .leading)
+                if i < c.count - 1 { handle(i, header: header) }
             }
         }
         .font(.system(size: header ? 12 : 13, weight: header ? .semibold : .regular))
@@ -684,18 +683,28 @@ struct CSVPreviewView: View {
     }
 
     var body: some View {
+        // окно подстраивается под таблицу: по ширине столбцов и по числу строк, с прокруткой за пределами
+        let screen = (NSScreen.main?.visibleFrame.width ?? 1300) - 160
+        let w = min(max(contentWidth, 520), min(1100, screen))
+        let h = min(max(CGFloat(rows.count - 1) * 33 + 48, 130), 470)
         VStack(alignment: .leading, spacing: 12) {
-            line(rows[0], header: true).padding(.horizontal, 12)
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(rows.dropFirst().enumerated()), id: \.offset) { i, r in
-                        line(r, header: false)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(i % 2 == 0 ? Color.clear : theme.field.opacity(0.35))
+            ScrollView(.horizontal) {
+                VStack(spacing: 0) {
+                    line(rows[0], header: true).padding(.horizontal, 12).padding(.vertical, 9)
+                    Divider()
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(Array(rows.dropFirst().enumerated()), id: \.offset) { i, r in
+                                line(r, header: false)
+                                    .padding(.horizontal, 12).padding(.vertical, 7)
+                                    .background(i % 2 == 0 ? Color.clear : theme.field.opacity(0.35))
+                            }
+                        }
                     }
                 }
+                .frame(width: max(contentWidth, w), alignment: .leading)
             }
-            .frame(width: 860, height: 470)
+            .frame(width: w, height: h)
             .background(RoundedRectangle(cornerRadius: Metrics.rSmallCard).fill(theme.field.opacity(0.5)))
             .clipShape(RoundedRectangle(cornerRadius: Metrics.rSmallCard))
             .overlay(RoundedRectangle(cornerRadius: Metrics.rSmallCard).stroke(theme.border, lineWidth: 1))
@@ -709,6 +718,7 @@ struct CSVPreviewView: View {
                     .buttonStyle(DialogButtonStyle(primary: true))
                     .keyboardShortcut(.defaultAction)
             }
+            .frame(width: w)
         }
         .padding(18)
     }
