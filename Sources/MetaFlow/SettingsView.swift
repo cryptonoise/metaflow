@@ -92,8 +92,8 @@ struct AppearanceTab: View {
                 .padding(.vertical, 2)
             }
             Toggle(settings.t("kwNumbers"), isOn: $numbers)
-            Toggle(settings.t("spellCheck"), isOn: $spell)
             Toggle(settings.t("kwTop10"), isOn: $top10)
+            Toggle(settings.t("spellCheck"), isOn: $spell)
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
