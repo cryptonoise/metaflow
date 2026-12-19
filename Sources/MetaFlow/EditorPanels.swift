@@ -16,7 +16,7 @@ struct EditorHeightDivider: View {
             Image(systemName: "arrow.up.and.down")
                 .font(.system(size: 9, weight: .bold))
                 .frame(width: 38, height: 14)
-                .background(RoundedRectangle(cornerRadius: 4).fill(theme.sidebar))
+                .background(RoundedRectangle(cornerRadius: 4).fill(theme.card))
         }
         .frame(height: 18)
         .contentShape(Rectangle())
@@ -58,7 +58,7 @@ struct EditorBottom: View {
             if tab == 0 {
                 if auto { EditorFields(item: item) } else { ScrollView { EditorFields(item: item) } }
             } else {
-                MetaTable(rows: tab == 1 ? info : all)
+                MetaTable(rows: tab == 1 ? info : all, showHelp: tab == 2)
                 .frame(minHeight: auto ? 260 : 0)
             }
         }
@@ -108,6 +108,7 @@ struct EditorBottom: View {
 /// Таблица «Поле / Параметр»: первый столбец по ширине самого длинного названия, границу можно сдвинуть мышью
 struct MetaTable: View {
     let rows: [MetaRow]
+    var showHelp = false   // значки «?» с описанием поля — только у «Все метаданные»
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
     @State private var custom: CGFloat?
@@ -120,6 +121,7 @@ struct MetaTable: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
+                if showHelp { Color.clear.frame(width: 29, height: 1) }   // место под значок «?» (18 + отступ 11)
                 Text(settings.t("mdFieldName")).frame(width: width, alignment: .leading)
                 Rectangle().fill(theme.border).frame(width: 1, height: 14)
                     .padding(.horizontal, 5)
@@ -141,6 +143,7 @@ struct MetaTable: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
                         HStack(alignment: .top, spacing: 11) {
+                            if showHelp { MetaHelpButton(row: r) }
                             Text(r.name).frame(width: width, alignment: .leading)
                             Text(r.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         }

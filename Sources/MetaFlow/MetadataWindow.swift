@@ -99,18 +99,10 @@ private struct MetadataRowView: View {
     let nameWidth: CGFloat
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @State private var showHelp = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Button { showHelp.toggle() } label: {
-                Image(systemName: "questionmark.circle")
-                    .font(.system(size: 14))
-                    .frame(width: 18, height: 18)
-            }
-            .buttonStyle(SoftButtonStyle())
-            .foregroundColor(theme.accent)
-            .popover(isPresented: $showHelp, arrowEdge: .trailing) { help }
+            MetaHelpButton(row: row)
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name)
@@ -130,6 +122,25 @@ private struct MetadataRowView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
+    }
+}
+
+/// Значок «?» с подробной подсказкой о поле: в окне «Показать все метаданные» и в таблице редактора
+struct MetaHelpButton: View {
+    let row: MetaRow
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.theme) var theme
+    @State private var showHelp = false
+
+    var body: some View {
+        Button { showHelp.toggle() } label: {
+            Image(systemName: "questionmark.circle")
+                .font(.system(size: 14))
+                .frame(width: 18, height: 18)
+        }
+        .buttonStyle(SoftButtonStyle())
+        .foregroundColor(theme.accent)
+        .popover(isPresented: $showHelp, arrowEdge: .trailing) { help }
     }
 
     /// Подсказка: узкая колонка, чтобы текст читался удобно и подсказка не была слишком широкой или высокой

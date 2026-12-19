@@ -326,6 +326,7 @@ struct SidebarView: View {
                     Image(systemName: pinned ? "pin.fill" : "pin")
                         .font(.system(size: 11, weight: .bold))
                         .rotationEffect(.degrees(pinned ? 0 : 45))
+                        .frame(width: 14)
                 }
                 .buttonStyle(SoftButtonStyle())
                 .foregroundColor(pinned ? theme.accent : theme.secondary)
@@ -333,12 +334,14 @@ struct SidebarView: View {
             }
             Button(action: add) {
                 Image(systemName: "plus").font(.system(size: 11, weight: .bold))
+                    .frame(width: 14)   // та же ширина и тот же правый край, что у крестика в строке папки
             }
             .buttonStyle(SoftButtonStyle())
             .foregroundColor(theme.accent)
             .help(tip)
         }
-        .padding(.horizontal, 4)
+        .padding(.leading, 4)
+        .padding(.trailing, 10)   // как внутренний отступ строки папки: «+» и «×» стоят друг под другом
     }
 }
 
@@ -444,6 +447,7 @@ struct FolderRow: View {
                     if isFavorite { state.removeFavorite(ref) } else { state.closeFolder(ref) }
                 } label: {
                     Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+                        .frame(width: 14)
                 }
                 .buttonStyle(SoftButtonStyle())
                 .foregroundColor(theme.secondary)

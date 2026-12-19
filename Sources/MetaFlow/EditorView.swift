@@ -67,7 +67,9 @@ struct EditorView: View {
                 .id(item.id)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 10)
+                .frame(maxWidth: .infinity)
                 .frame(height: bottom == 0 ? nil : bottom)
+                .background(theme.card)   // тот же фон, что у карточек в рабочей зоне: поля лежат на нём так же
                 .background(GeometryReader { g in
                     Color.clear
                         .onAppear { measured = g.size.height }
