@@ -79,9 +79,6 @@ struct ColorSwatchButton: View {
     @AppStorage private var stored: String
     @EnvironmentObject var settings: AppSettings
     @State private var open = false
-    @State private var hue = 0.0
-    @State private var sat = 0.0
-    @State private var bri = 1.0
 
     /// В хранилище пусто = цвет следует за выбранной темой; иначе — цвет, выбранный пользователем
     init(title: String, key: String) {
@@ -91,6 +88,50 @@ struct ColorSwatchButton: View {
     }
 
     private var hex: String { KWColors.resolve(stored, key: key, themeID: settings.themeID) }
+
+    var body: some View {
+        Button { open.toggle() } label: {
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Color(nsColor: NSColor(hexString: hex)))
+                .frame(width: 22, height: 22)
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.gray.opacity(0.6), lineWidth: 1))
+        }
+        .buttonStyle(PressStyle())
+        .help(settings.t("colorTip"))
+        .accessibilityLabel(title)
+        .id(key)
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            // Содержимое создаётся при каждом открытии с текущим цветом — белого «по умолчанию» не бывает
+            ColorPopoverContent(initialHex: hex,
+                                onReset: { stored = ""; open = false },
+                                onCancel: { open = false },
+                                onApply: { stored = $0; open = false })
+        }
+    }
+}
+
+/// Содержимое окна выбора цвета; начальный цвет задаётся при создании, поэтому первый кадр уже правильный
+private struct ColorPopoverContent: View {
+    let onReset: () -> Void
+    let onCancel: () -> Void
+    let onApply: (String) -> Void
+    @EnvironmentObject var settings: AppSettings
+    @State private var hue: Double
+    @State private var sat: Double
+    @State private var bri: Double
+
+    init(initialHex: String, onReset: @escaping () -> Void, onCancel: @escaping () -> Void,
+         onApply: @escaping (String) -> Void) {
+        self.onReset = onReset
+        self.onCancel = onCancel
+        self.onApply = onApply
+        let c = NSColor(hexString: initialHex).usingColorSpace(.sRGB) ?? .white
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0
+        c.getHue(&h, saturation: &s, brightness: &b, alpha: nil)
+        _hue = State(initialValue: Double(h))
+        _sat = State(initialValue: Double(s))
+        _bri = State(initialValue: Double(b))
+    }
 
     private var pending: Color { Color(hue: hue, saturation: sat, brightness: bri) }
 
@@ -102,56 +143,44 @@ struct ColorSwatchButton: View {
     }
 
     var body: some View {
-        Button { load(hex); open.toggle() } label: {   // цвет загружается до показа окна, чтобы там сразу был текущий
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(nsColor: NSColor(hexString: hex)))
-                .frame(width: 22, height: 22)
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.gray.opacity(0.6), lineWidth: 1))
-        }
-        .buttonStyle(PressStyle())
-        .help(settings.t("colorTip"))
-        .accessibilityLabel(title)
-        .id(key)
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            VStack(spacing: 14) {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 10) {
-                    ForEach(KWColors.presets, id: \.self) { p in
-                        Button { load(p) } label: {
-                            Circle().fill(Color(nsColor: NSColor(hexString: p))).frame(width: 24, height: 24)
-                                .overlay(Circle().stroke(Color.gray.opacity(0.5), lineWidth: 1))
-                                .overlay(Circle().stroke(Color.accentColor, lineWidth: pending.hexValue == p ? 2.5 : 0).padding(-3))
-                        }
-                        .buttonStyle(PressStyle())
+        VStack(spacing: 14) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 10) {
+                ForEach(KWColors.presets, id: \.self) { p in
+                    Button { load(p) } label: {
+                        Circle().fill(Color(nsColor: NSColor(hexString: p))).frame(width: 24, height: 24)
+                            .overlay(Circle().stroke(Color.gray.opacity(0.5), lineWidth: 1))
+                            .overlay(Circle().stroke(Color.accentColor, lineWidth: pending.hexValue == p ? 2.5 : 0).padding(-3))
                     }
-                }
-                Divider()
-                HStack(alignment: .center, spacing: 14) {
-                    ColorWheel(hue: $hue, sat: $sat, bri: bri)
-                    // правая колонка тянется до правого края окна — по нему же заканчивается кнопка «ОК»
-                    VStack(alignment: .leading, spacing: 8) {
-                        RoundedRectangle(cornerRadius: 7).fill(pending).frame(maxWidth: .infinity).frame(height: 36)
-                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.gray.opacity(0.5), lineWidth: 1))
-                        Text(pending.hexValue).font(.system(size: 12).monospaced()).foregroundColor(.secondary)
-                        Slider(value: $bri, in: 0.3...1).frame(maxWidth: .infinity)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                HStack(spacing: 8) {
-                    // «Сброс» — к цвету по умолчанию текущей темы (он есть в палитре сверху)
-                    Button { stored = ""; open = false } label: { Text(settings.t("colorReset")) }
-                        .buttonStyle(DialogButtonStyle(soft: true, compact: true))
-                    Spacer(minLength: 0)
-                    Button { open = false } label: { Text(settings.t("cancel")) }
-                        .buttonStyle(DialogButtonStyle(compact: true))
-                        .keyboardShortcut(.cancelAction)
-                    Button { stored = pending.hexValue; open = false } label: { Text(settings.t("colorApply")) }
-                        .buttonStyle(DialogButtonStyle(primary: true, compact: true))
-                        .keyboardShortcut(.defaultAction)
+                    .buttonStyle(PressStyle())
                 }
             }
-            .padding(14)
-            .frame(width: 340)
+            Divider()
+            HStack(alignment: .center, spacing: 14) {
+                ColorWheel(hue: $hue, sat: $sat, bri: bri)
+                // правая колонка тянется до правого края окна — по нему же заканчивается кнопка «ОК»
+                VStack(alignment: .leading, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 7).fill(pending).frame(maxWidth: .infinity).frame(height: 36)
+                        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.gray.opacity(0.5), lineWidth: 1))
+                    Text(pending.hexValue).font(.system(size: 12).monospaced()).foregroundColor(.secondary)
+                    Slider(value: $bri, in: 0.3...1).frame(maxWidth: .infinity)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            HStack(spacing: 8) {
+                // «Сброс» — к цвету по умолчанию текущей темы (он есть в палитре сверху)
+                Button(action: onReset) { Text(settings.t("colorReset")) }
+                    .buttonStyle(DialogButtonStyle(soft: true, compact: true))
+                Spacer(minLength: 0)
+                Button(action: onCancel) { Text(settings.t("cancel")) }
+                    .buttonStyle(DialogButtonStyle(compact: true))
+                    .keyboardShortcut(.cancelAction)
+                Button { onApply(pending.hexValue) } label: { Text(settings.t("colorApply")) }
+                    .buttonStyle(DialogButtonStyle(primary: true, compact: true))
+                    .keyboardShortcut(.defaultAction)
+            }
         }
+        .padding(14)
+        .frame(width: 340)
     }
 }
 
