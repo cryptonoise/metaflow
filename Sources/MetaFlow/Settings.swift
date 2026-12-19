@@ -588,6 +588,7 @@ enum Loc {
         "kwDups": ("Подсвечивать дубли", "Highlight duplicates"),
         "colorApply": ("Применить", "Apply"),
         "colorTip": ("Выбрать цвет: готовые цвета или цветовой круг", "Choose a color: presets or the color wheel"),
+        "colorReset": ("По умолчанию", "Default"),
         "tipShowSidebar": ("Показать сайдбар", "Show the sidebar"),
         "options": ("Опции", "Options"),
         "tipResizeSidebar": ("Потяните, чтобы изменить ширину сайдбара. Двойной клик скроет его", "Drag to resize the sidebar. Double-click to hide it"),

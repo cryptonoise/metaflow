@@ -92,6 +92,7 @@ struct ColorSwatchButton: View {
         }
         .buttonStyle(PressStyle())
         .help(settings.t("colorTip"))
+        .id(key)
         .onChange(of: open) { if $0 { load(hex) } }
         .popover(isPresented: $open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 12) {
@@ -117,6 +118,8 @@ struct ColorSwatchButton: View {
                     }
                 }
                 HStack {
+                    Button { hex = fallback; open = false } label: { Text(settings.t("colorReset")) }
+                        .buttonStyle(DialogButtonStyle())
                     Spacer()
                     Button { open = false } label: { Text(settings.t("cancel")) }
                         .buttonStyle(DialogButtonStyle())
@@ -125,7 +128,7 @@ struct ColorSwatchButton: View {
                 }
             }
             .padding(14)
-            .frame(width: 290)
+            .frame(width: 340)
         }
     }
 }

@@ -55,6 +55,16 @@ struct AppearanceTab: View {
         }
     }
 
+    /// Строка «текст — цветовой индикатор — тумблер»
+    private func colorRow(_ title: String, key: String, fallback: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 10) {
+            Text(title)
+            ColorSwatchButton(title: title, key: key, fallback: fallback)
+            Spacer(minLength: 0)
+            Toggle("", isOn: isOn).labelsHidden()
+        }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -93,24 +103,9 @@ struct AppearanceTab: View {
                 .padding(.vertical, 2)
             }
             Toggle(settings.t("kwNumbers"), isOn: $numbers)
-            Toggle(isOn: $top10) {
-                HStack(spacing: 10) {
-                    ColorSwatchButton(title: settings.t("kwTop10"), key: "colorTop10", fallback: KWColors.top10)
-                    Text(settings.t("kwTop10"))
-                }
-            }
-            Toggle(isOn: $spell) {
-                HStack(spacing: 10) {
-                    ColorSwatchButton(title: settings.t("spellCheck"), key: "colorSpell", fallback: KWColors.spell)
-                    Text(settings.t("spellCheck"))
-                }
-            }
-            Toggle(isOn: $dups) {
-                HStack(spacing: 10) {
-                    ColorSwatchButton(title: settings.t("kwDups"), key: "colorDup", fallback: KWColors.dup)
-                    Text(settings.t("kwDups"))
-                }
-            }
+            colorRow(settings.t("kwTop10"), key: "colorTop10", fallback: KWColors.top10, isOn: $top10)
+            colorRow(settings.t("spellCheck"), key: "colorSpell", fallback: KWColors.spell, isOn: $spell)
+            colorRow(settings.t("kwDups"), key: "colorDup", fallback: KWColors.dup, isOn: $dups)
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
