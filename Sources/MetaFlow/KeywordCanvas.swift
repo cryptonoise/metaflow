@@ -15,9 +15,9 @@ final class KeywordCanvas: NSView, NSDraggingSource {
     var numbers = true
     var top10 = true
     var dupOn = true
-    var top10Color = NSColor(hexString: KWColors.top10)
-    var dupColor = NSColor(hexString: KWColors.dup)
-    var spellColor = NSColor(hexString: KWColors.spell)
+    var top10Color = NSColor(hexString: KWColors.defaultHex("colorTop10", themeID: "mint"))
+    var dupColor = NSColor(hexString: KWColors.defaultHex("colorDup", themeID: "mint"))
+    var spellColor = NSColor(hexString: KWColors.defaultHex("colorSpell", themeID: "mint"))
     var spell = true
     var dark = false
     var chipColor = NSColor.gray
@@ -266,9 +266,9 @@ final class KeywordCanvas: NSView, NSDraggingSource {
 
 struct KeywordCanvasView: NSViewRepresentable {
     @AppStorage("highlightDups") private var dupOn = true
-    @AppStorage("colorTop10") private var colorTop10 = KWColors.top10
-    @AppStorage("colorDup") private var colorDup = KWColors.dup
-    @AppStorage("colorSpell") private var colorSpell = KWColors.spell
+    @AppStorage("colorTop10") private var colorTop10 = ""   // пусто — цвет текущей темы
+    @AppStorage("colorDup") private var colorDup = ""
+    @AppStorage("colorSpell") private var colorSpell = ""
     @AppStorage("highlightTop10") private var top10 = true
     @ObservedObject var item: MediaItem
     @EnvironmentObject var state: AppState
@@ -290,9 +290,9 @@ struct KeywordCanvasView: NSViewRepresentable {
         v.numbers = numbers
         v.top10 = top10
         v.dupOn = dupOn
-        v.top10Color = NSColor(hexString: colorTop10)
-        v.dupColor = NSColor(hexString: colorDup)
-        v.spellColor = NSColor(hexString: colorSpell)
+        v.top10Color = NSColor(hexString: KWColors.resolve(colorTop10, key: "colorTop10", themeID: theme.id))
+        v.dupColor = NSColor(hexString: KWColors.resolve(colorDup, key: "colorDup", themeID: theme.id))
+        v.spellColor = NSColor(hexString: KWColors.resolve(colorSpell, key: "colorSpell", themeID: theme.id))
         v.spell = spell
         v.dark = theme.isDark
         v.chipColor = NSColor(theme.chip)

@@ -56,10 +56,10 @@ struct AppearanceTab: View {
     }
 
     /// Строка «текст — цветовой индикатор — тумблер»
-    private func colorRow(_ title: String, key: String, fallback: String, isOn: Binding<Bool>) -> some View {
+    private func colorRow(_ title: String, key: String, isOn: Binding<Bool>) -> some View {
         HStack(spacing: 10) {
             Text(title)
-            ColorSwatchButton(title: title, key: key, fallback: fallback)
+            ColorSwatchButton(title: title, key: key)
             Spacer(minLength: 0)
             Toggle("", isOn: isOn).labelsHidden()
         }
@@ -103,9 +103,9 @@ struct AppearanceTab: View {
                 .padding(.vertical, 2)
             }
             Toggle(settings.t("kwNumbers"), isOn: $numbers)
-            colorRow(settings.t("kwTop10"), key: "colorTop10", fallback: KWColors.top10, isOn: $top10)
-            colorRow(settings.t("spellCheck"), key: "colorSpell", fallback: KWColors.spell, isOn: $spell)
-            colorRow(settings.t("kwDups"), key: "colorDup", fallback: KWColors.dup, isOn: $dups)
+            colorRow(settings.t("kwTop10"), key: "colorTop10", isOn: $top10)
+            colorRow(settings.t("spellCheck"), key: "colorSpell", isOn: $spell)
+            colorRow(settings.t("kwDups"), key: "colorDup", isOn: $dups)
         }
         .formStyle(.grouped)
         .scrollDisabled(true)

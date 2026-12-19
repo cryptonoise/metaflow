@@ -3,11 +3,28 @@ import AppKit
 
 /// Цвета выделения в блоках ключевых слов (хранятся как #RRGGBB)
 enum KWColors {
-    static let top10 = "#F8D5C0"   // персик
-    static let dup = "#C9A8F0"     // сирень
-    static let spell = "#E5484D"   // красный
     static let presets = ["#F8D5C0", "#F4C4BE", "#F7E3A8", "#F2C84B", "#BFE36A", "#B8E0C8",
                           "#C9E0F5", "#DCD3F2", "#C9A8F0", "#F5B26B", "#F29B9B", "#E5484D"]
+
+    /// Цвета по умолчанию для каждой темы — всегда из готовой палитры; порядок: топ-10, дубли, орфография
+    private static let themeDefaults: [String: [String: String]] = [
+        "dark":   ["colorTop10": "#F5B26B", "colorDup": "#C9A8F0", "colorSpell": "#E5484D"],
+        "light":  ["colorTop10": "#F2C84B", "colorDup": "#C9A8F0", "colorSpell": "#E5484D"],
+        "mint":   ["colorTop10": "#F8D5C0", "colorDup": "#C9A8F0", "colorSpell": "#E5484D"],
+        "forest": ["colorTop10": "#F2C84B", "colorDup": "#C9A8F0", "colorSpell": "#F29B9B"],
+        "sunset": ["colorTop10": "#F7E3A8", "colorDup": "#C9E0F5", "colorSpell": "#F29B9B"],
+        "sand":   ["colorTop10": "#B8E0C8", "colorDup": "#C9A8F0", "colorSpell": "#E5484D"],
+    ]
+
+    /// Цвет по умолчанию для настройки `key` в теме `themeID`
+    static func defaultHex(_ key: String, themeID: String) -> String {
+        themeDefaults[themeID]?[key] ?? themeDefaults["mint"]![key] ?? "#F8D5C0"
+    }
+
+    /// Итоговый цвет: сохранённый выбор пользователя, а если его нет (пусто) — цвет текущей темы
+    static func resolve(_ stored: String, key: String, themeID: String) -> String {
+        stored.isEmpty ? defaultHex(key, themeID: themeID) : stored
+    }
 }
 
 extension NSColor {
@@ -59,20 +76,21 @@ private struct ColorWheel: View {
 struct ColorSwatchButton: View {
     let title: String
     let key: String
-    let fallback: String
-    @AppStorage private var hex: String
+    @AppStorage private var stored: String
     @EnvironmentObject var settings: AppSettings
     @State private var open = false
     @State private var hue = 0.0
     @State private var sat = 0.0
     @State private var bri = 1.0
 
-    init(title: String, key: String, fallback: String) {
+    /// В хранилище пусто = цвет следует за выбранной темой; иначе — цвет, выбранный пользователем
+    init(title: String, key: String) {
         self.title = title
         self.key = key
-        self.fallback = fallback
-        _hex = AppStorage(wrappedValue: fallback, key)
+        _stored = AppStorage(wrappedValue: "", key)
     }
+
+    private var hex: String { KWColors.resolve(stored, key: key, themeID: settings.themeID) }
 
     private var pending: Color { Color(hue: hue, saturation: sat, brightness: bri) }
 
@@ -84,7 +102,7 @@ struct ColorSwatchButton: View {
     }
 
     var body: some View {
-        Button { open.toggle() } label: {
+        Button { load(hex); open.toggle() } label: {   // цвет загружается до показа окна, чтобы там сразу был текущий
             RoundedRectangle(cornerRadius: 5)
                 .fill(Color(nsColor: NSColor(hexString: hex)))
                 .frame(width: 22, height: 22)
@@ -94,7 +112,6 @@ struct ColorSwatchButton: View {
         .help(settings.t("colorTip"))
         .accessibilityLabel(title)
         .id(key)
-        .onChange(of: open) { if $0 { load(hex) } }
         .popover(isPresented: $open, arrowEdge: .bottom) {
             VStack(spacing: 14) {
                 LazyVGrid(columns: Array(repeating: GridItem(.fixed(26), spacing: 8), count: 6), spacing: 10) {
@@ -120,14 +137,14 @@ struct ColorSwatchButton: View {
                     .frame(maxWidth: .infinity)
                 }
                 HStack(spacing: 8) {
-                    // «Сброс» — к цвету по умолчанию (он есть в палитре сверху)
-                    Button { hex = fallback; open = false } label: { Text(settings.t("colorReset")) }
+                    // «Сброс» — к цвету по умолчанию текущей темы (он есть в палитре сверху)
+                    Button { stored = ""; open = false } label: { Text(settings.t("colorReset")) }
                         .buttonStyle(DialogButtonStyle(soft: true, compact: true))
                     Spacer(minLength: 0)
                     Button { open = false } label: { Text(settings.t("cancel")) }
                         .buttonStyle(DialogButtonStyle(compact: true))
                         .keyboardShortcut(.cancelAction)
-                    Button { hex = pending.hexValue; open = false } label: { Text(settings.t("colorApply")) }
+                    Button { stored = pending.hexValue; open = false } label: { Text(settings.t("colorApply")) }
                         .buttonStyle(DialogButtonStyle(primary: true, compact: true))
                         .keyboardShortcut(.defaultAction)
                 }
