@@ -1,0 +1,89 @@
+name: build-windows
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Версия из общего источника (macos/Resources/Info.plist)
+        run: |
+          V=$(sed -n 's|.*CFBundleShortVersionString</key><string>\([^<]*\)</string>.*|\1|p' macos/Resources/Info.plist)
+          [ -n "$V" ] || { echo "::error::Не удалось определить версию"; exit 1; }
+          echo "V=$V" >> "$GITHUB_ENV"
+          # Tauri требует версию вида X.Y.Z
+          SEMVER="$V"; [ "$(echo "$V" | tr -cd . | wc -c)" -ge 2 ] || SEMVER="$V.0"
+          node -e "const fs=require('fs');const p='windows/src-tauri/tauri.conf.json';const j=JSON.parse(fs.readFileSync(p,'utf8'));j.version='$SEMVER';fs.writeFileSync(p,JSON.stringify(j,null,2));"
+          sed -i "0,/^version = .*/s//version = \"$SEMVER\"/" windows/src-tauri/Cargo.toml
+          echo "▸ MetaFlow $V (Windows, $SEMVER)"
+
+      - name: ExifTool (последняя версия с exiftool.org)
+        run: |
+          VER=$(curl -fsSL --retry 5 --retry-delay 3 https://exiftool.org/ver.txt | tr -d '\r\n ')
+          echo "▸ ExifTool $VER"
+          curl -fsSL --retry 5 --retry-delay 3 -o et.zip "https://exiftool.org/exiftool-${VER}_64.zip"
+          mkdir et_tmp && unzip -q et.zip -d et_tmp
+          EXE=$(find et_tmp -name 'exiftool(-k).exe' | head -1)
+          [ -n "$EXE" ] || { echo "::error::В архиве ExifTool нет exiftool(-k).exe"; ls -R et_tmp | head -20; exit 1; }
+          SRC=$(dirname "$EXE")
+          mkdir -p windows/exiftool
+          cp -R "$SRC"/. windows/exiftool/
+          mv "windows/exiftool/exiftool(-k).exe" windows/exiftool/exiftool.exe
+          ./windows/exiftool/exiftool.exe -ver
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Иконки из shared/icon.png
+        run: |
+          python -m pip install --quiet pillow
+          python windows/scripts/make_icons.py
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows/src-tauri
+
+      - name: Сборка (Tauri)
+        working-directory: windows
+        run: |
+          npm install --no-audit --no-fund
+          npx tauri build --no-bundle 2>&1 | tee build.log || {
+            (grep -iE 'error' build.log | head -20) | sed 's/^/::error::/'
+            exit 1
+          }
+
+      - name: Упаковка в zip
+        run: |
+          mkdir -p pkg/MetaFlow
+          cp windows/src-tauri/target/release/metaflow.exe pkg/MetaFlow/MetaFlow.exe
+          cp -R windows/exiftool pkg/MetaFlow/exiftool
+          ZIP="MetaFlow-$V-Windows-x64.zip"
+          (cd pkg && 7z a -tzip -mx=7 "../$ZIP" MetaFlow >/dev/null)
+          ls -la "$ZIP"
+          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+
+      - name: Релиз (общий с macOS)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null | grep -v "^v$V$" || git tag --list 'v*' --sort=-v:refname | grep -v "^v$V$" | head -1)
+          RANGE=${PREV:+$PREV..}HEAD
+          NOTES=$(git log $RANGE --pretty='- %s' | sed -E 's/^- MetaFlow [0-9.]+: /- /' | head -30)
+          [ -n "$NOTES" ] || NOTES="- Исправления и улучшения"
+          # релиз общий с macOS-сборкой: если его уже создал соседний job, просто дозагружаем файл
+          gh release create "v$V" "$ZIP" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA" 2>/dev/null \
+            || gh release upload "v$V" "$ZIP" --clobber
+          gh release edit "v$V" --notes "$NOTES"

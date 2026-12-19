@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="icon.png" width="140" alt="MetaFlow">
+<img src="shared/icon.png" width="140" alt="MetaFlow">
 
 # MetaFlow
 
@@ -8,7 +8,7 @@
 Заголовок · Описание · Ключевые слова · Copyright — для фото и видео, в одном окне.
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.59-19B5C9?style=for-the-badge" alt="version">
+  <img src="https://img.shields.io/badge/version-0.60-19B5C9?style=for-the-badge" alt="version">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS">
   <img src="https://img.shields.io/badge/Swift-5.9-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift">
   <img src="https://img.shields.io/badge/SwiftUI-native-0A84FF?style=for-the-badge" alt="SwiftUI">
@@ -36,7 +36,7 @@
 Команда скачает скрипт `install.sh` в текущую папку, он скачает репозиторий в `./metaflow`, соберёт приложение и запустит его:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/install.sh && bash install.sh
+curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/macos/install.sh && bash install.sh
 ```
 
 ### Вручную
@@ -52,14 +52,14 @@ cd metaflow
 1. 📥 находит на GitHub ([exiftool/exiftool](https://github.com/exiftool/exiftool)) последнюю версию ExifTool и при необходимости скачивает её внутрь приложения;
 2. 🔨 собирает проект через Swift Package Manager (`swift build -c release`);
 3. 📦 упаковывает `build/MetaFlow.app`;
-4. 🖼 делает иконку приложения из `icon.png` (любая пропорция, изображение вписывается в квадрат без искажений);
+4. 🖼 делает иконку приложения из `shared/icon.png` (любая пропорция, изображение вписывается в квадрат без искажений);
 5. ✍️ подписывает приложение ad-hoc и запускает его.
 
 Долгие шаги идут под анимацией в консоли; если шаг упал, его вывод показывается целиком.
 
 > Если `swift` не найден: `sudo xcode-select -s /Applications/Xcode.app`
 >
-> Альтернатива: открыть `Package.swift` в Xcode и нажать **Run**. ExifTool подхватится из `Resources/exiftool`.
+> Альтернатива: открыть `macos/Package.swift` в Xcode и нажать **Run**. ExifTool подхватится из `macos/Resources/exiftool`.
 
 Готовое приложение лежит в `build/MetaFlow.app`, его можно перетащить в «Программы». Версии MetaFlow и ExifTool показываются в окне «О программе MetaFlow».
 
@@ -202,35 +202,51 @@ video_001.mp4;Waves rolling onto a sandy beach;Slow motion of gentle waves rolli
 
 ---
 
+## 🪟 Windows
+
+Версия для Windows 10 и 11 (x64) собирается автоматически в GitHub Actions и попадает в тот же релиз, что и версия для macOS: файл `MetaFlow-<версия>-Windows-x64.zip`. Распакуйте архив и запустите `MetaFlow.exe`; ExifTool лежит рядом, в папке `exiftool`. Установка не нужна. Требуется WebView2 (есть в Windows 11 и в актуальной Windows 10).
+
+---
+
 ## 📂 Структура проекта
 
 ```
 metaflow/
-├── install.sh                  установка одной командой (curl)
-├── build.sh                    сборка, упаковка, иконка, запуск
-├── Package.swift
-├── icon.png                    иконка приложения
-├── scripts/make_icon.swift     подготовка иконки из icon.png
-├── Resources/
-│   └── Info.plist
-└── Sources/MetaFlow/
-    ├── MetaFlowApp.swift       точка входа, меню, окно настроек
-    ├── AppState.swift          папки, редактирование, отмена/повтор, сохранение
-    ├── AppState+Tools.swift    выделение, очистка, CSV, буфер метаданных
-    ├── ExifToolService.swift   маппинг полей, чтение и запись через ExifTool
-    ├── CSV.swift               разбор и формирование CSV
-    ├── Thumbnails.swift        загрузка превью и кэш
-    ├── ContentView.swift       окно, сайдбар, панели
-    ├── Dialogs.swift           «Найти и заменить», «Добавить в конец», предупреждение о лимитах
-    ├── Busy.swift              окно с анимацией для долгих действий
-    ├── Toolbar.swift           настраиваемые панели, строка поиска, редактор панелей
-    ├── Video.swift             плеер видео в редакторе
-    ├── EditorView.swift        редактор файла на всё окно
-    ├── MediaRowView.swift      карточка файла, блоки ключевых слов
-    ├── Settings.swift          настройки, темы, локализация RU/EN
-    ├── SettingsView.swift      настройки (вкладки)
-    ├── FlowLayout.swift        раскладка блоков, иконка дискеты
-    └── Models.swift            модели данных и лимиты
+├── macos/                      версия для macOS (SwiftUI)
+│   ├── install.sh              установка одной командой (curl)
+│   ├── build.sh                сборка, упаковка, иконка, запуск
+│   ├── Package.swift
+│   ├── scripts/make_icon.swift подготовка иконки из shared/icon.png
+│   ├── Resources/
+│   │   └── Info.plist          номер версии (общий для обеих платформ)
+│   └── Sources/MetaFlow/
+│       ├── MetaFlowApp.swift       точка входа, меню, окно настроек
+│       ├── AppState.swift          папки, редактирование, отмена/повтор, сохранение
+│       ├── AppState+Tools.swift    выделение, очистка, CSV, буфер метаданных
+│       ├── ExifToolService.swift   маппинг полей, чтение и запись через ExifTool
+│       ├── CSV.swift               разбор и формирование CSV
+│       ├── Thumbnails.swift        загрузка превью и кэш
+│       ├── ContentView.swift       окно, сайдбар, панели
+│       ├── Dialogs.swift           «Найти и заменить», «Добавить в конец», предупреждение о лимитах
+│       ├── Busy.swift              окно с анимацией для долгих действий
+│       ├── Toolbar.swift           настраиваемые панели, строка поиска, редактор панелей
+│       ├── Video.swift             плеер видео в редакторе
+│       ├── EditorView.swift        редактор файла на всё окно
+│       ├── MediaRowView.swift      карточка файла, блоки ключевых слов
+│       ├── Settings.swift          настройки, темы, локализация RU/EN
+│       ├── SettingsView.swift      настройки (вкладки)
+│       ├── FlowLayout.swift        раскладка блоков, иконка дискеты
+│       └── Models.swift            модели данных и лимиты
+├── windows/                    версия для Windows 10/11 x64 (Tauri)
+│   ├── package.json
+│   ├── scripts/make_icons.py   квадратные иконки из shared/icon.png
+│   ├── ui/                     интерфейс: index.html, style.css, app.js
+│   └── src-tauri/              Rust: файлы, запуск ExifTool, чтение CSV
+├── shared/
+│   └── icon.png                иконка приложения
+└── .github/workflows/
+    ├── build-macos.yml         автосборка macOS (zip с .app)
+    └── build-windows.yml       автосборка Windows (zip с MetaFlow.exe)
 ```
 
 > Правка списка полей метаданных делается в одном месте: `MetadataMapping` в `ExifToolService.swift`.

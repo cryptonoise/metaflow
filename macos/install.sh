@@ -1,6 +1,6 @@
 #!/bin/bash
 # MetaFlow: установка одной командой.
-#   curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/install.sh && bash install.sh
+#   curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/macos/install.sh && bash install.sh
 # Скрипт скачивает репозиторий в ./metaflow (рядом с собой), собирает приложение и запускает его.
 set -euo pipefail
 
@@ -59,7 +59,7 @@ fetch_repo() {
 
 spin_run "Скачиваю MetaFlow (${REPO})" fetch_repo
 
-cd "${DIR}"
+cd "${DIR}/macos"
 chmod +x build.sh
 ./build.sh
 

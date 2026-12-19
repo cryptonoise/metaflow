@@ -2,4 +2,9 @@ build/
 .build/
 *.xcodeproj
 .DS_Store
-Resources/exiftool/
+macos/Resources/exiftool/
+windows/node_modules/
+windows/src-tauri/target/
+windows/src-tauri/gen/
+windows/exiftool/
+windows/dist/

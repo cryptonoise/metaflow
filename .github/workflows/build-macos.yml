@@ -1,4 +1,4 @@
-name: build
+name: build-macos
 on:
   push:
     branches: [main]
@@ -13,6 +13,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Сборка приложения (Intel и Apple Silicon)
+        working-directory: macos
         env:
           ARCH_FLAGS: --arch arm64 --arch x86_64
         run: |
@@ -25,13 +26,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)
-          ZIP="MetaFlow-$V.zip"
-          ditto -c -k --keepParent build/MetaFlow.app "$ZIP"
+          V=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' macos/Resources/Info.plist)
+          ZIP="MetaFlow-$V-macOS.zip"
+          ditto -c -k --keepParent macos/build/MetaFlow.app "$ZIP"
           PREV=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null | grep -v "^v$V$" || git tag --list 'v*' --sort=-v:refname | grep -v "^v$V$" | head -1)
           RANGE=${PREV:+$PREV..}HEAD
           NOTES=$(git log $RANGE --pretty='- %s' | sed -E 's/^- MetaFlow [0-9.]+: /- /' | head -30)
           [ -n "$NOTES" ] || NOTES="- Исправления и улучшения"
-          gh release view "v$V" >/dev/null 2>&1 && gh release upload "v$V" "$ZIP" --clobber \
-            || gh release create "v$V" "$ZIP" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA"
+          # релиз общий с Windows-сборкой: если его уже создал соседний job, просто дозагружаем файл
+          gh release create "v$V" "$ZIP" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA" 2>/dev/null \
+            || gh release upload "v$V" "$ZIP" --clobber
           gh release edit "v$V" --notes "$NOTES"
