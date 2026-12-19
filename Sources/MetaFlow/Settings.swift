@@ -472,7 +472,7 @@ enum Loc {
         "rewritten": ("Записано в файл: %@", "Written to file: %@"),
         "copyField": ("Копировать поле", "Copy field"),
         "tipCounter": ("Использовано / лимит. Красный — лимит превышен", "Used / limit. Red means over the limit"),
-        "mdTitle": ("Все метаданные файла (%@)", "All metadata of %@"),
+        "mdTitle": ("Все метаданные файла — %@", "All metadata of %@"),
         "clearField": ("Очистить поле", "Clear field"),
         "csvImported": ("Импортировано из CSV: %d, не найдено среди загруженных файлов: %d", "Imported from CSV: %d, not found among loaded files: %d"),
         "csvNoFilename": ("В CSV не найден столбец Filename", "No Filename column found in the CSV"),

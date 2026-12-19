@@ -594,16 +594,44 @@ struct CSVPreviewView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
-    private var firstWidth: CGFloat {
-        min(300, max(110, (rows.dropFirst().map { textWidth($0.first ?? "") }.max() ?? 120) + 12))
+    @State private var custom: [Int: CGFloat] = [:]
+    @State private var dragStart: [Int: CGFloat] = [:]
+
+    /// Начальная ширина столбцов по содержимому (последний столбец занимает остаток)
+    private func defaultWidth(_ i: Int) -> CGFloat {
+        let w = (rows.map { textWidth($0[i], weight: .regular) }.max() ?? 100) + 14
+        return min(i == 0 ? 320 : 260, max(90, w))
+    }
+    private func width(_ i: Int) -> CGFloat { custom[i] ?? defaultWidth(i) }
+
+    private func handle(_ i: Int, header: Bool) -> some View {
+        Group {
+            if header {
+                Rectangle().fill(theme.border).frame(width: 1, height: 14)
+                    .padding(.horizontal, 5)
+                    .contentShape(Rectangle().inset(by: -4))
+                    .onHover { if $0 { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+                    .gesture(DragGesture(minimumDistance: 1)
+                        .onChanged { v in
+                            if dragStart[i] == nil { dragStart[i] = width(i) }
+                            custom[i] = min(600, max(60, (dragStart[i] ?? width(i)) + v.translation.width))
+                        }
+                        .onEnded { _ in dragStart[i] = nil })
+            } else {
+                Color.clear.frame(width: 11, height: 1)
+            }
+        }
     }
 
     private func line(_ c: [String], header: Bool) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 0) {
             ForEach(Array(c.enumerated()), id: \.offset) { i, v in
-                Text(v).lineLimit(1)
-                    .frame(width: i == 0 ? firstWidth : nil, alignment: .leading)
-                    .frame(maxWidth: i == 0 ? nil : .infinity, alignment: .leading)
+                if i < c.count - 1 {
+                    Text(v).lineLimit(1).frame(width: width(i), alignment: .leading)
+                    handle(i, header: header)
+                } else {
+                    Text(v).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .font(.system(size: header ? 12 : 13, weight: header ? .semibold : .regular))

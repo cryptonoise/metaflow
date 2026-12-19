@@ -127,11 +127,20 @@ struct SmoothScrollEnabler: NSViewRepresentable {
 
 /// Дорожка полосы прокрутки рисуется скруглённой «капсулой», поэтому у неё виден чёткий верх и низ
 final class RoundedScroller: NSScroller {
+    override class var isCompatibleWithOverlayScrollers: Bool { true }
+    override var isOpaque: Bool { false }
+
+    /// Рисуем сами и дорожку, и ползунок: системная отрисовка игнорировала прозрачность
+    override func draw(_ dirtyRect: NSRect) {
+        drawKnobSlot(in: rect(for: .knobSlot), highlight: false)
+        drawKnob()
+    }
+
     override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
         let r = slotRect.insetBy(dx: 2, dy: 0)
         guard r.width > 0, r.height > 0 else { return }
         let path = NSBezierPath(roundedRect: r, xRadius: r.width / 2, yRadius: r.width / 2)
-        NSColor.separatorColor.withAlphaComponent(0.1).setFill()
+        NSColor.separatorColor.withAlphaComponent(0.06).setFill()
         path.fill()
     }
 
@@ -140,9 +149,9 @@ final class RoundedScroller: NSScroller {
         let r = rect(for: .knob).insetBy(dx: 2.5, dy: 1)
         guard r.width > 0, r.height > 0 else { return }
         let path = NSBezierPath(roundedRect: r, xRadius: r.width / 2, yRadius: r.width / 2)
-        NSColor.labelColor.withAlphaComponent(0.13).setFill()
+        NSColor.labelColor.withAlphaComponent(0.09).setFill()
         path.fill()
-        NSColor.white.withAlphaComponent(0.35).setStroke()
+        NSColor.white.withAlphaComponent(0.45).setStroke()
         path.lineWidth = 1
         path.stroke()
     }
