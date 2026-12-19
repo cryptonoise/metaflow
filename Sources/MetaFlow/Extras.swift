@@ -158,8 +158,17 @@ enum Spell {
             if word.count < 3 { return false }
             let cyrillic = word.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
             guard let lang = langs.first(where: { $0.hasPrefix(cyrillic ? "ru" : "en") }) else { return false }
-            return checker.checkSpelling(of: word, startingAt: 0, language: lang, wrap: false,
-                                         inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
+            func misspelled(_ w: String) -> Bool {
+                checker.checkSpelling(of: w, startingAt: 0, language: lang, wrap: false,
+                                      inSpellDocumentWithTag: 0, wordCount: nil).location != NSNotFound
+            }
+            if !misspelled(word) { return false }
+            // Слово с маленькой буквы (christmas, paris, москва) — не ошибка, если с большой буквы оно написано верно
+            if word == word.lowercased(), let first = word.first {
+                let capitalized = first.uppercased() + word.dropFirst()
+                if !misspelled(capitalized) { return false }
+            }
+            return true
         }
         cache[phrase] = bad
         return bad

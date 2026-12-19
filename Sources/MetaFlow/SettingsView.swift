@@ -8,7 +8,8 @@ struct SettingsView: View {
         // Окно настроек (системная сцена Settings): высота подстраивается под каждую вкладку
         TabView {
             AppearanceTab()
-                .frame(height: 500)
+                .frame(minHeight: 550)
+                .fixedSize(horizontal: false, vertical: true)
                 .tabItem { Label(settings.t("tabAppearance"), systemImage: "paintbrush") }
             CopyrightTab()
                 .frame(height: 150)
