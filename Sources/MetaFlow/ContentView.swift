@@ -255,41 +255,82 @@ struct SidebarView: View {
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
+    @AppStorage("favoritesPinned") private var pinned = true
+    @State private var favHeight: CGFloat = 0
+
+    private var favorites: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header(settings.t("favorites"), tip: settings.t("tipAddFavorite"), pin: true) { state.chooseFavoriteFolders() }
+            ForEach(settings.favorites, id: \.self) { path in
+                FolderTree(ref: FolderRef(path: path), isFavorite: true)
+            }
+        }
+    }
+
+    private var opened: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header(settings.t("opened"), tip: settings.t("tipAddFolder")) { state.chooseToOpen() }
+            ForEach(state.openFolders) { ref in
+                FolderTree(ref: ref, isFavorite: false)
+            }
+        }
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(theme.border.opacity(0.8))
+            .frame(height: 1)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 4)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                header(settings.t("favorites"), tip: settings.t("tipAddFavorite")) { state.chooseFavoriteFolders() }
-                ForEach(settings.favorites, id: \.self) { path in
-                    FolderTree(ref: FolderRef(path: path), isFavorite: true)
+            if pinned {
+                // «Избранное» закреплено сверху и не уезжает при прокрутке папок
+                ScrollView {
+                    favorites
+                        .padding(10)
+                        .background(GeometryReader { g in
+                            Color.clear
+                                .onAppear { favHeight = g.size.height }
+                                .onChange(of: g.size.height) { favHeight = $0 }
+                        })
                 }
-
-                // Разделитель между «Избранным» и «Папками»
-                Rectangle()
-                    .fill(theme.border.opacity(0.8))
-                    .frame(height: 1)
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 4)
-
-                header(settings.t("opened"), tip: settings.t("tipAddFolder")) { state.chooseToOpen() }
-                ForEach(state.openFolders) { ref in
-                    FolderTree(ref: ref, isFavorite: false)
+                .frame(height: min(max(favHeight, 44), 230))
+                divider.padding(.horizontal, 6).padding(.vertical, 0)
+                ScrollView { opened.padding(10) }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 6) {
+                        favorites
+                        divider
+                        opened
+                    }
+                    .padding(10)
                 }
             }
-            .padding(10)
-        }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.sidebar)
     }
 
-    private func header(_ title: String, tip: String, add: @escaping () -> Void) -> some View {
+    private func header(_ title: String, tip: String, pin: Bool = false, add: @escaping () -> Void) -> some View {
         HStack {
             Text(title.uppercased())
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundColor(theme.secondary)
             Spacer()
+            if pin {
+                Button { pinned.toggle() } label: {
+                    Image(systemName: pinned ? "pin.fill" : "pin")
+                        .font(.system(size: 11, weight: .bold))
+                        .rotationEffect(.degrees(pinned ? 0 : 45))
+                }
+                .buttonStyle(SoftButtonStyle())
+                .foregroundColor(pinned ? theme.accent : theme.secondary)
+                .help(settings.t(pinned ? "tipUnpinFavorites" : "tipPinFavorites"))
+            }
             Button(action: add) {
                 Image(systemName: "plus").font(.system(size: 11, weight: .bold))
             }

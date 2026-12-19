@@ -13,6 +13,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
     var repeated = Set<String>()
     var k: CGFloat = 1
     var numbers = true
+    var top10 = true
     var spell = true
     var dark = false
     var chipColor = NSColor.gray
@@ -101,7 +102,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
                         let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
             NSGraphicsContext.saveGraphicsState()
             path.addClip()
-            (i < 10 ? coral.withAlphaComponent(0.45)
+            (top10 && i < 10 ? coral.withAlphaComponent(0.45)
                 : (dark ? NSColor.white.withAlphaComponent(0.12) : chipColor)).setFill()
             r.fill()
             let x = r.minX + leading
@@ -260,6 +261,7 @@ final class KeywordCanvas: NSView, NSDraggingSource {
 }
 
 struct KeywordCanvasView: NSViewRepresentable {
+    @AppStorage("highlightTop10") private var top10 = true
     @ObservedObject var item: MediaItem
     @EnvironmentObject var state: AppState
     @EnvironmentObject var settings: AppSettings
@@ -278,6 +280,7 @@ struct KeywordCanvasView: NSViewRepresentable {
         v.repeated = Duplicates.repeatedStems(kw, limit: settings.limitDuplicates)
         v.k = scale
         v.numbers = numbers
+        v.top10 = top10
         v.spell = spell
         v.dark = theme.isDark
         v.chipColor = NSColor(theme.chip)
