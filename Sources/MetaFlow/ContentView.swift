@@ -50,6 +50,7 @@ struct ContentView: View {
                         .padding(.bottom, 10)
                 }
                 SidebarDivider(width: $sidebarWidth)
+                    .zIndex(1)   // капсула чуть шире полосы и должна лежать поверх соседних панелей
                 MainArea()
                     .frame(minWidth: 480)
             }
@@ -114,23 +115,27 @@ struct SidebarDivider: View {
     @Environment(\.theme) var theme
     @State private var startWidth: Double?
     @AppStorage("sidebarHidden") private var hidden = false
+    @State private var hovering = false
 
     var body: some View {
         ZStack {
-            // «Ручка» со стрелками влево-вправо: подсказывает, что ширину можно менять
-            Image(systemName: hidden ? "arrow.right" : "arrow.left.and.right")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundColor(theme.secondary)
-                .frame(width: 16, height: 38)
-                .background(theme.sidebar)
-                .clipShape(RoundedRectangle(cornerRadius: Metrics.rButtonCompact))
-                .overlay(RoundedRectangle(cornerRadius: Metrics.rButtonCompact).stroke(theme.border, lineWidth: 1))
+            // Стеклянная капсула на стыке панелей: ‹ › — ширину можно менять; у свёрнутого сайдбара один ›
+            HStack(spacing: 0) {
+                if !hidden { Image(systemName: "chevron.left") }
+                Image(systemName: "chevron.right")
+            }
+            .font(.system(size: 9, weight: .bold))
+            .foregroundColor(hovering || startWidth != nil ? theme.accent : theme.secondary)
+            .frame(width: hidden ? 22 : 26, height: 46)
+            .liquidGlass(cornerRadius: 13, tint: 0.2)
+            .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .frame(width: 20)
         .frame(maxHeight: .infinity)
         .background(theme.sidebar.opacity(0.01))
         .contentShape(Rectangle())
         .onHover { inside in
+            hovering = inside
             if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
         }
         .gesture(
