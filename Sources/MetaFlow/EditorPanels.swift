@@ -111,7 +111,7 @@ struct MetaTable: View {
     var showHelp = false   // значки «?» с описанием поля — только у «Все метаданные»
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
-    @State private var custom: CGFloat?
+    @State private var custom: CGFloat? = TableWidths.savedMetaName()   // подвинутую границу помним между запусками
     @State private var start: CGFloat?
 
     private var width: CGFloat {
@@ -132,7 +132,7 @@ struct MetaTable: View {
                             if start == nil { start = width }
                             custom = min(520, max(70, (start ?? width) + v.translation.width))
                         }
-                        .onEnded { _ in start = nil })
+                        .onEnded { _ in start = nil; TableWidths.saveMetaName(custom) })
                 Text(settings.t("mdValue")).frame(maxWidth: .infinity, alignment: .leading)
             }
             .font(.system(size: 12, weight: .semibold))

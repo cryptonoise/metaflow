@@ -325,6 +325,17 @@ struct SettingsSnapshot: Codable {
     var cardMenuTiles: String?
     var editorHeight: Double?
     var sidebarHidden: Bool?
+    // 0.57: остальные нестандартные значения
+    var spellCheck: Bool?
+    var highlightTop10: Bool?
+    var highlightDups: Bool?
+    var colorTop10: String?      // пусто — цвет следует за темой
+    var colorDup: String?
+    var colorSpell: String?
+    var favoritesPinned: Bool?
+    var metaTableNameWidth: Double?
+    var csvColumnWidths: String?
+    var keywordPresets: [KeywordPreset]?
 }
 
 extension AppSettings {
@@ -332,7 +343,7 @@ extension AppSettings {
     func exportJSON() throws -> Data {
         let win = AppSettings.currentWindowSize() ?? AppSettings.savedWindowSize()
         let snap = SettingsSnapshot(
-            version: 2,
+            version: 3,
             language: language.rawValue,
             theme: themeID,
             copyrightEnabled: copyrightEnabled,
@@ -355,7 +366,17 @@ extension AppSettings {
             cardMenuItems: UserDefaults.standard.object(forKey: "cardMenuItems") as? String,
             cardMenuTiles: UserDefaults.standard.object(forKey: "cardMenuTiles") as? String,
             editorHeight: UserDefaults.standard.object(forKey: "editorHeight") as? Double,
-            sidebarHidden: UserDefaults.standard.object(forKey: "sidebarHidden") as? Bool)
+            sidebarHidden: UserDefaults.standard.object(forKey: "sidebarHidden") as? Bool,
+            spellCheck: UserDefaults.standard.object(forKey: "spellCheck") as? Bool,
+            highlightTop10: UserDefaults.standard.object(forKey: "highlightTop10") as? Bool,
+            highlightDups: UserDefaults.standard.object(forKey: "highlightDups") as? Bool,
+            colorTop10: UserDefaults.standard.object(forKey: "colorTop10") as? String,
+            colorDup: UserDefaults.standard.object(forKey: "colorDup") as? String,
+            colorSpell: UserDefaults.standard.object(forKey: "colorSpell") as? String,
+            favoritesPinned: UserDefaults.standard.object(forKey: "favoritesPinned") as? Bool,
+            metaTableNameWidth: UserDefaults.standard.object(forKey: TableWidths.metaNameKey) as? Double,
+            csvColumnWidths: UserDefaults.standard.object(forKey: TableWidths.csvKey) as? String,
+            keywordPresets: PresetStore.shared.presets.isEmpty ? nil : PresetStore.shared.presets)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try enc.encode(snap)
@@ -375,6 +396,18 @@ extension AppSettings {
         if let v = s.cardMenuTiles { UserDefaults.standard.set(v, forKey: "cardMenuTiles") }
         if let v = s.editorHeight { UserDefaults.standard.set(v, forKey: "editorHeight") }
         if let v = s.sidebarHidden { UserDefaults.standard.set(v, forKey: "sidebarHidden") }
+        if let v = s.spellCheck { UserDefaults.standard.set(v, forKey: "spellCheck") }
+        if let v = s.highlightTop10 { UserDefaults.standard.set(v, forKey: "highlightTop10") }
+        if let v = s.highlightDups { UserDefaults.standard.set(v, forKey: "highlightDups") }
+        // цвет: допустимы только пустое значение (следовать теме) или корректный #RRGGBB
+        func validColor(_ v: String) -> Bool { v.isEmpty || (v.count == 7 && v.hasPrefix("#") && UInt32(v.dropFirst(), radix: 16) != nil) }
+        if let v = s.colorTop10, validColor(v) { UserDefaults.standard.set(v, forKey: "colorTop10") }
+        if let v = s.colorDup, validColor(v) { UserDefaults.standard.set(v, forKey: "colorDup") }
+        if let v = s.colorSpell, validColor(v) { UserDefaults.standard.set(v, forKey: "colorSpell") }
+        if let v = s.favoritesPinned { UserDefaults.standard.set(v, forKey: "favoritesPinned") }
+        if let v = s.metaTableNameWidth { UserDefaults.standard.set(min(520, max(70, v)), forKey: TableWidths.metaNameKey) }
+        if let v = s.csvColumnWidths { UserDefaults.standard.set(TableWidths.encode(TableWidths.decode(v)), forKey: TableWidths.csvKey) }
+        if let v = s.keywordPresets { PresetStore.shared.presets = v }
         if let v = s.limitTitle { limitTitle = max(1, v) }
         if let v = s.limitDescription { limitDescription = max(1, v) }
         if let v = s.limitKeywords { limitKeywords = max(1, v) }

@@ -639,7 +639,7 @@ struct CSVPreviewView: View {
     @EnvironmentObject var settings: AppSettings
     @Environment(\.theme) var theme
 
-    @State private var custom: [Int: CGFloat] = [:]
+    @State private var custom: [Int: CGFloat] = TableWidths.savedCSV()   // ширины, подвинутые вручную, помним между запусками
     @State private var dragStart: [Int: CGFloat] = [:]
 
     /// Начальная ширина столбцов по содержимому (с ограничением, чтобы длинные тексты не раздували окно)
@@ -664,7 +664,7 @@ struct CSVPreviewView: View {
                             if dragStart[i] == nil { dragStart[i] = width(i) }
                             custom[i] = min(600, max(60, (dragStart[i] ?? width(i)) + v.translation.width))
                         }
-                        .onEnded { _ in dragStart[i] = nil })
+                        .onEnded { _ in dragStart[i] = nil; TableWidths.saveCSV(custom) })
             } else {
                 Color.clear.frame(width: 11, height: 1)
             }
