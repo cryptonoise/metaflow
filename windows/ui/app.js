@@ -192,6 +192,7 @@ const ICONS = {
   plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
   film: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="3" y1="9" x2="7" y2="9"/><line x1="3" y1="15" x2="7" y2="15"/><line x1="17" y1="9" x2="21" y2="9"/><line x1="17" y1="15" x2="21" y2="15"/>',
   photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
+  play: '<polygon points="6 4 20 12 6 20"/>', pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
   chevR: '<polyline points="9 6 15 12 9 18"/>', chevD: '<polyline points="6 9 12 15 18 9"/>',
   paint: '<path d="M18.4 2.6 14 7l-1.6-1.6a2 2 0 0 0-2.8 0L8 7l9 9 1.6-1.6a2 2 0 0 0 0-2.8L17 10l4.4-4.4a2.1 2.1 0 1 0-3-3z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>',
   copyright: '<circle cx="12" cy="12" r="10"/><path d="M14.8 14.8a4 4 0 1 1 0-5.6"/>',
@@ -792,6 +793,96 @@ list.addEventListener("pointerdown", (e) => {
   document.addEventListener("pointermove", move); document.addEventListener("pointerup", up);
 });
 
+// ───────────────────────── Видеоплеер в карточке (как в macOS) ─────────────────────────
+// Линейка с засечками по секундам, таймкод с кадрами, маркер позиции и линия под курсором.
+// Клик и перетаскивание перематывают; после клика стрелки ← → двигают на кадр, с Shift — на секунду.
+const clock = (t) => { t = Math.max(0, t || 0); return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(Math.floor(t % 60)).padStart(2, "0"); };
+function timecode(t, fps) {
+  t = Math.max(0, t || 0);
+  const total = Math.floor(t), ff = Math.min(Math.max(1, Math.round(fps)) - 1, Math.floor((t - total) * fps)), p = (n) => String(n).padStart(2, "0");
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), sec = total % 60;
+  return (h ? h + ":" : "") + p(m) + ":" + p(sec) + ":" + p(ff);
+}
+const majorStep = (pps) => [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600].find((x) => x * pps >= 64) || 3600;
+function drawRuler(cv, v, fps, hoverX) {
+  const g = cv.getContext && cv.getContext("2d"); if (!g) return;
+  const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const D = v.duration, base = 8, accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#19B5C9";
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(0, base, w, 1);
+  if (!(D > 0) || !isFinite(D)) return;
+  const pps = w / D, major = majorStep(pps), minor = major / 2, showMinor = minor * pps >= 8;
+  g.font = "10px 'Segoe UI',sans-serif"; g.textBaseline = "middle"; g.textAlign = "center";
+  for (let t = 0; t <= D + 1e-4; t += minor) {
+    const x = Math.min(t * pps, w - 1), isMajor = Math.abs(t / major - Math.round(t / major)) < 1e-6;
+    if (isMajor || showMinor) { g.fillStyle = isMajor ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.35)"; g.fillRect(x, base + 1, 1, isMajor ? 8 : 4); }
+    if (isMajor) { const label = clock(t), lw = g.measureText(label).width, cx = Math.min(Math.max(x, lw / 2), w - lw / 2); g.fillStyle = "rgba(255,255,255,.65)"; g.fillText(label, cx, base + 19); }
+  }
+  if (hoverX != null) {
+    const x = Math.min(Math.max(hoverX, 0), w); g.fillStyle = "rgba(255,255,255,.5)"; g.fillRect(x - 0.5, 0, 1, h);
+    const tc = timecode((x / w) * D, fps); g.font = "500 10px 'Segoe UI',sans-serif";
+    const pw = g.measureText(tc).width + 12, cx = Math.min(Math.max(x, pw / 2), w - pw / 2);
+    g.fillStyle = "rgba(0,0,0,.72)"; g.beginPath(); (g.roundRect ? g.roundRect(cx - pw / 2, base + 11, pw, 16, 5) : g.rect(cx - pw / 2, base + 11, pw, 16)); g.fill();
+    g.fillStyle = "#fff"; g.fillText(tc, cx, base + 19);
+  }
+  const px = Math.min(Math.max((v.currentTime / D) * w, 1), w - 1);
+  g.fillStyle = accent; g.fillRect(px - 1, 0, 2, h); g.beginPath(); g.moveTo(px - 5, 0); g.lineTo(px + 5, 0); g.lineTo(px, 7); g.closePath(); g.fill();
+}
+async function frameRateOf(it) {
+  if (it.fps) return it.fps;
+  try { const r = await exif(["-j", "-n", "-VideoFrameRate", norm(it.path)]), v = parseFloat(JSON.parse(r.stdout)[0].VideoFrameRate); it.fps = v >= 1 && v <= 240 ? v : 25; }
+  catch (_) { it.fps = 25; }
+  return it.fps;
+}
+let activePlayer = null;
+function stopPlayer(it) {
+  if (!it || !it.player) return;
+  const { bar, v } = it.player; try { v.pause(); } catch (_) {} bar.remove();
+  if (it.el) { const th = $(".thumb", it.el); if (th) th.classList.remove("playing"); }
+  it.player = null; if (activePlayer === it) activePlayer = null;
+}
+async function startPlayer(it) {
+  const thumb = $(".thumb", it.el), v = thumb && $("video", thumb);
+  if (!v || it.player) return;
+  if (activePlayer && activePlayer !== it) stopPlayer(activePlayer);
+  activePlayer = it; thumb.classList.add("playing"); v.muted = false;
+  const fps = await frameRateOf(it);
+  const play = el("button", { class: "vplay", title: "Space", html: icon("play") }), tcEl = el("span", { class: "vtc" }), cv = el("canvas", { class: "vruler", tabindex: "0" });
+  const bar = el("div", { class: "vbar" }, el("div", { class: "vrow" }, play, tcEl), cv);
+  thumb.append(bar); it.player = { bar, v };
+  let hover = null, dragging = false, idle = null;
+  const redraw = () => {
+    drawRuler(cv, v, fps, hover);
+    tcEl.textContent = timecode(v.currentTime, fps) + " / " + timecode(v.duration || 0, fps);
+    play.innerHTML = icon(v.paused ? "play" : "pause");
+  };
+  const loop = () => { redraw(); if (!v.paused && it.player) requestAnimationFrame(loop); };
+  const wake = () => { bar.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && !dragging) bar.classList.add("hide"); }, 3000); };
+  const toggle = () => { if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } else v.pause(); };
+  const seekX = (x) => { if (v.duration > 0) v.currentTime = Math.min(v.duration, Math.max(0, (x / cv.clientWidth) * v.duration)); redraw(); };
+  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); dragging = true; cv.focus(); seekX(e.offsetX); });
+  cv.addEventListener("pointermove", (e) => { hover = e.offsetX; if (dragging) seekX(e.offsetX); else redraw(); wake(); });
+  cv.addEventListener("pointerup", () => { dragging = false; });
+  cv.addEventListener("pointerleave", () => { if (!dragging) { hover = null; redraw(); } });
+  cv.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      e.preventDefault(); v.pause(); const d = (e.shiftKey ? 1 : 1 / fps) * (e.key === "ArrowRight" ? 1 : -1);
+      v.currentTime = Math.min(v.duration || 0, Math.max(0, v.currentTime + d)); redraw();
+    } else if (e.key === " ") { e.preventDefault(); toggle(); }
+  });
+  play.addEventListener("click", (e) => { e.stopPropagation(); toggle(); });
+  for (const ev of ["seeked", "pause", "loadedmetadata", "durationchange", "ended"]) v.addEventListener(ev, redraw);
+  v.addEventListener("play", () => { wake(); loop(); });
+  thumb.addEventListener("mousemove", wake);
+  redraw(); toggle();
+}
+list.addEventListener("click", (e) => {
+  const th = e.target.closest && e.target.closest(".thumb"), it = th && itemOf(th);
+  if (!it || it.kind !== "video" || e.target.closest(".vbar")) return;
+  if (!it.player) startPlayer(it); else { const v = it.player.v; if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } else v.pause(); }
+});
+
 // ───────────────────────── Диалоги выбора ─────────────────────────
 async function pickFolder(fav) {
   const r = await dialogApi.open({ directory: true, multiple: true, title: t("openFolder") });
@@ -1038,7 +1129,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.68", ev = "—";
+  let v = "0.69", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
