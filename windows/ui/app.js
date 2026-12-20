@@ -28,7 +28,7 @@ const TABLE = {
   unsavedTitle: ["Изменения не сохранены", "Changes not saved"],
   unsavedMessage: ["Изменено файлов: %d. Сохранить перед продолжением?", "%d file(s) modified. Save before continuing?"],
   dontSave: ["Не сохранять", "Don’t Save"], cancel: ["Отмена", "Cancel"], ok: ["ОК", "OK"], close: ["Закрыть", "Close"],
-  exiftoolMissing: ["ExifTool не найден рядом с программой", "ExifTool was not found next to the app"],
+  exiftoolMissing: ["ExifTool не удалось распаковать или найти", "ExifTool could not be unpacked or found"],
   settings: ["Настройки", "Settings"], settingsLanguage: ["Язык", "Language"], settingsTheme: ["Цветовая тема", "Color theme"],
   settingsCopyrightToggle: ["Записывать Copyright в файлы", "Write Copyright into files"],
   tabAppearance: ["Оформление", "Appearance"], tabCopyright: ["Copyright", "Copyright"], tabLimits: ["Лимиты", "Limits"],
@@ -1038,7 +1038,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.67", ev = "—";
+  let v = "0.68", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });

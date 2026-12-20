@@ -82,6 +82,21 @@ jobs:
           [ -f "windows/exiftool/exiftool(-k).exe" ] && mv "windows/exiftool/exiftool(-k).exe" windows/exiftool/exiftool.exe
           ./windows/exiftool/exiftool.exe -ver || fail "exiftool.exe не запускается"
 
+      - name: Вшивание ExifTool в exe (архив для include_bytes)
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python - <<'EOF'
+          import os, zipfile
+          src, out = "windows/exiftool", "windows/src-tauri/exiftool.zip"
+          with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              for root, _, files in os.walk(src):
+                  for f in files:
+                      p = os.path.join(root, f)
+                      z.write(p, os.path.relpath(p, src).replace(os.sep, "/"))
+          print("▸ архив ExifTool:", os.path.getsize(out) // 1024, "КБ")
+          EOF
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -109,15 +124,12 @@ jobs:
             exit 1
           }
 
-      - name: Упаковка в zip
+      - name: Готовый exe (ExifTool уже внутри)
         run: |
-          mkdir -p pkg/MetaFlow
-          cp windows/src-tauri/target/release/metaflow.exe pkg/MetaFlow/MetaFlow.exe
-          cp -R windows/exiftool pkg/MetaFlow/exiftool
-          ZIP="MetaFlow-$V-Windows-x64.zip"
-          (cd pkg && 7z a -tzip -mx=7 "../$ZIP" MetaFlow >/dev/null)
-          ls -la "$ZIP"
-          echo "ZIP=$ZIP" >> "$GITHUB_ENV"
+          EXE="MetaFlow-$V-Windows-x64.exe"
+          cp windows/src-tauri/target/release/metaflow.exe "$EXE"
+          ls -la "$EXE"
+          echo "ZIP=$EXE" >> "$GITHUB_ENV"
 
       - name: Релиз (общий с macOS)
         env:

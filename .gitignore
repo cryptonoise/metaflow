@@ -8,3 +8,4 @@ windows/src-tauri/target/
 windows/src-tauri/gen/
 windows/exiftool/
 windows/dist/
+windows/src-tauri/exiftool.zip

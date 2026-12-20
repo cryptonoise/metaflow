@@ -8,7 +8,7 @@
 Заголовок · Описание · Ключевые слова · Copyright — для фото и видео, в одном окне.
 
 <p>
-  <img src="https://img.shields.io/badge/version-0.67-19B5C9?style=for-the-badge" alt="version">
+  <img src="https://img.shields.io/badge/version-0.68-19B5C9?style=for-the-badge" alt="version">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS">
   <img src="https://img.shields.io/badge/Swift-5.9-F05138?style=for-the-badge&logo=swift&logoColor=white" alt="Swift">
   <img src="https://img.shields.io/badge/SwiftUI-native-0A84FF?style=for-the-badge" alt="SwiftUI">
@@ -204,7 +204,7 @@ video_001.mp4;Waves rolling onto a sandy beach;Slow motion of gentle waves rolli
 
 ## 🪟 Windows
 
-Версия для Windows 10 и 11 (x64) собирается автоматически в GitHub Actions и попадает в тот же релиз, что и версия для macOS: файл `MetaFlow-<версия>-Windows-x64.zip`. Распакуйте архив и запустите `MetaFlow.exe`; ExifTool лежит рядом, в папке `exiftool`. Установка не нужна. Требуется WebView2 (есть в Windows 11 и в актуальной Windows 10).
+Версия для Windows 10 и 11 (x64) собирается автоматически в GitHub Actions и попадает в тот же релиз, что и версия для macOS: один файл `MetaFlow-<версия>-Windows-x64.exe`. ExifTool вшит в него: при первом запуске он распаковывается в `%LOCALAPPDATA%\MetaFlow`, рядом с программой никаких папок не нужно. Установка не нужна. Требуется WebView2 (есть в Windows 11 и в актуальной Windows 10).
 
 ---
 

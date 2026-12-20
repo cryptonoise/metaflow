@@ -1,6 +1,8 @@
 // MetaFlow для Windows: бэкенд. Файлы, запуск ExifTool, чтение CSV.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod embed;
+
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -99,6 +101,11 @@ fn exiftool_path() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    // основной путь: ExifTool вшит в exe и распаковывается в %LOCALAPPDATA%\\MetaFlow
+    if let Some(p) = embed::embedded_exiftool() {
+        return Some(p);
+    }
+    // запасные пути: рядом с программой и из папки проекта (tauri dev)
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
