@@ -30,30 +30,37 @@ jobs:
       - name: ExifTool (последняя версия для Windows)
         run: |
           UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) MetaFlow-CI"
-          fail() { echo "::error::ExifTool: $1"; exit 1; }
-          # 1. номер последней версии: exiftool.org, запасной вариант — теги на GitHub
-          VER=$(curl -sL --retry 3 --max-time 30 -A "$UA" https://exiftool.org/ver.txt | tr -d '\r\n ' | grep -E '^[0-9]+\.[0-9]+$' || true)
-          if [ -z "$VER" ]; then
-            VER=$(curl -sL --retry 3 --max-time 30 "https://api.github.com/repos/exiftool/exiftool/tags?per_page=100" \
-              | grep -oE '"name": *"[0-9]+\.[0-9]+"' | grep -oE '[0-9]+\.[0-9]+' | sort -V | tail -1 || true)
-          fi
-          [ -n "$VER" ] || fail "не удалось определить последнюю версию"
-          echo "▸ ExifTool $VER"
-          # 2. архив для Windows x64: exiftool.org, запасной вариант — SourceForge
+          LOG=""
+          fail() { echo "::error::ExifTool: $1 | $LOG"; exit 1; }
+          # zip проверяется и распаковывается через Python (unzip в Git Bash на раннере может отсутствовать)
+          zip_ok() { python -c "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);sys.exit(0 if z.testzip() is None and any('exiftool' in n.lower() for n in z.namelist()) else 1)" "$1" 2>/dev/null; }
+          # 1. кандидаты версий: exiftool.org, GitHub-теги (последние несколько) — берём первую, для которой нашёлся архив
+          V1=$(curl -sL --retry 3 --max-time 30 -A "$UA" https://exiftool.org/ver.txt | tr -d '\r\n ' | grep -E '^[0-9]+\.[0-9]+$' || true)
+          VG=$(curl -sL --retry 3 --max-time 30 "https://api.github.com/repos/exiftool/exiftool/tags?per_page=100" \
+            | grep -oE '"name": *"[0-9]+\.[0-9]+"' | grep -oE '[0-9]+\.[0-9]+' | sort -V | tail -4 | sort -rV || true)
+          CANDS=$(printf '%s\n%s\n' "$V1" "$VG" | grep -E '^[0-9]+\.[0-9]+$' | awk '!s[$0]++')
+          [ -n "$CANDS" ] || fail "не удалось определить версию (exiftool.org: '$V1')"
           ok=0
-          for URL in "https://exiftool.org/exiftool-${VER}_64.zip" "https://sourceforge.net/projects/exiftool/files/exiftool-${VER}_64.zip/download"; do
-            CODE=$(curl -sL --retry 3 --max-time 120 -A "$UA" -o et.zip -w '%{http_code}' "$URL" || true)
-            echo "  $URL -> HTTP $CODE, $(wc -c < et.zip 2>/dev/null || echo 0) байт"
-            if [ "$CODE" = "200" ] && unzip -tq et.zip >/dev/null 2>&1; then ok=1; break; fi
+          for VER in $CANDS; do
+            for URL in "https://exiftool.org/exiftool-${VER}_64.zip" \
+                       "https://sourceforge.net/projects/exiftool/files/exiftool-${VER}_64.zip/download" \
+                       "https://downloads.sourceforge.net/project/exiftool/exiftool-${VER}_64.zip"; do
+              CODE=$(curl -sL --retry 2 --max-time 180 -A "$UA" -o et.zip -w '%{http_code}' "$URL" || true)
+              SZ=$(wc -c < et.zip 2>/dev/null || echo 0)
+              echo "  $URL -> HTTP $CODE, $SZ байт"
+              LOG="$LOG $VER:$CODE/$SZ"
+              if [ "$CODE" = "200" ] && zip_ok et.zip; then ok=1; break 2; fi
+            done
           done
-          [ "$ok" = 1 ] || fail "не удалось скачать exiftool-${VER}_64.zip (ни с exiftool.org, ни с SourceForge)"
-          mkdir et_tmp && unzip -q et.zip -d et_tmp
-          EXE=$(find et_tmp -iname 'exiftool(-k).exe' | head -1)
+          [ "$ok" = 1 ] || fail "не удалось скачать архив для Windows x64 (версии: $(echo $CANDS | tr '\n' ' '))"
+          echo "▸ ExifTool $VER"
+          mkdir et_tmp && python -c "import zipfile;zipfile.ZipFile('et.zip').extractall('et_tmp')"
+          EXE=$(find et_tmp -iname 'exiftool(-k).exe' -o -iname 'exiftool.exe' | head -1)
           [ -n "$EXE" ] || fail "в архиве нет exiftool(-k).exe: $(find et_tmp -maxdepth 2 | head -8 | tr '\n' ' ')"
           SRC=$(dirname "$EXE")
           mkdir -p windows/exiftool
           cp -R "$SRC"/. windows/exiftool/
-          mv "windows/exiftool/exiftool(-k).exe" windows/exiftool/exiftool.exe
+          [ -f "windows/exiftool/exiftool(-k).exe" ] && mv "windows/exiftool/exiftool(-k).exe" windows/exiftool/exiftool.exe
           ./windows/exiftool/exiftool.exe -ver || fail "exiftool.exe не запускается"
 
       - uses: actions/setup-node@v4
