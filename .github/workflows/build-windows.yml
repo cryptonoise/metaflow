@@ -39,20 +39,23 @@ jobs:
           # актуальные имена архивов берём прямо со страницы exiftool.org (там лежит только текущий релиз)
           PAGE=$(curl -sL --retry 3 --max-time 30 -A "$UA" https://exiftool.org/ || true)
           VP=$(echo "$PAGE" | grep -oE 'exiftool-[0-9]+\.[0-9]+_64\.zip' | grep -oE '[0-9]+\.[0-9]+' | sort -rV | awk '!s[$0]++' || true)
-          LOG="ver.txt='$V1' страница=${#PAGE}б найдено='$(echo $VP | tr '\n' ' ')' |"
+          HREF=$(echo "$PAGE" | grep -oE 'href="[^"]*_64\.zip"' | head -1 | sed 's/^href="//; s/"$//' || true)
+          case "$HREF" in http*) HURL="$HREF";; "") HURL="";; /*) HURL="https://exiftool.org$HREF";; *) HURL="https://exiftool.org/$HREF";; esac
+          LOG="href='$HREF' ver.txt='$V1' страница=${#PAGE}б найдено='$(echo $VP | tr '\n' ' ')' |"
           VG=$(curl -sL --retry 3 --max-time 30 "https://api.github.com/repos/exiftool/exiftool/tags?per_page=100" \
             | grep -oE '"name": *"[0-9]+\.[0-9]+"' | grep -oE '[0-9]+\.[0-9]+' | sort -V | tail -4 | sort -rV || true)
           CANDS=$(printf '%s\n%s\n%s\n' "$VP" "$V1" "$VG" | grep -E '^[0-9]+\.[0-9]+$' | awk '!s[$0]++')
           [ -n "$CANDS" ] || fail "не удалось определить версию (exiftool.org: '$V1')"
           ok=0
           for VER in $CANDS; do
-            for URL in "https://exiftool.org/exiftool-${VER}_64.zip" \
+            for URL in ${HURL:+"$HURL"} "https://exiftool.org/exiftool-${VER}_64.zip" \
                        "https://sourceforge.net/projects/exiftool/files/exiftool-${VER}_64.zip/download" \
                        "https://downloads.sourceforge.net/project/exiftool/exiftool-${VER}_64.zip"; do
-              CODE=$(curl -sL --retry 2 --max-time 180 -A "$UA" -o et.zip -w '%{http_code}' "$URL" || true)
+              CODE=$(curl -sL --retry 2 --max-time 180 -A "$UA" -e "https://exiftool.org/" -o et.zip -w '%{http_code}' "$URL" || true)
               SZ=$(wc -c < et.zip 2>/dev/null || echo 0)
               echo "  $URL -> HTTP $CODE, $SZ байт"
-              LOG="$LOG $VER:$CODE/$SZ"
+              BODY=""; [ "$SZ" -lt 1000 ] && BODY=$(tr -d '\r\n' < et.zip | head -c 120)
+              LOG="$LOG $VER:$CODE/$SZ${BODY:+[$BODY]}"
               if [ "$CODE" = "200" ] && zip_ok et.zip; then ok=1; break 2; fi
             done
           done
