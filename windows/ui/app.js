@@ -64,6 +64,36 @@ const TABLE = {
   copyrightText: ["Текст Copyright", "Copyright text"], reading: ["Чтение файлов…", "Reading files…"],
   sidebarToggle: ["Показать или скрыть сайдбар", "Show or hide the sidebar"], erroring: ["Ошибка", "Error"],
 };
+Object.assign(TABLE, {
+  viewAll: ["Все папки", "All Folders"],
+  tbOpen: ["Открыть", "Open"], tbFindReplace: ["Найти и заменить", "Find & Replace"], tbAppend: ["Добавить в конец", "Append"],
+  tbView: ["Вид", "View"], tbClear: ["Очистить", "Clear"],
+  tipFindReplace: ["Найти и заменить текст в метаданных (в выбранных или во всех показанных файлах)", "Find and replace text in metadata (selected or all shown files)"],
+  tipAppend: ["Добавить текст в конец полей выбранных файлов", "Append text to the fields of the selected files"],
+  tipView: ["Вид: «Все папки» — файлы всех добавленных папок, «Выбранная папка» — только активной", "View: All Folders shows every added folder, Selected Folder only the active one"],
+  menuSettings: ["Настройки…", "Settings…"], menuSave: ["Сохранить", "Save"],
+  tipPin: ["Закрепить избранное вверху списка", "Pin favorites at the top of the list"],
+  kwNumbers: ["Показывать нумерацию ключевых слов", "Show keyword numbers"], kwTop10: ["Подсвечивать топ-10 ключевых слов", "Highlight the top 10 keywords"],
+  kwDups: ["Подсвечивать дубли", "Highlight duplicates"], spellCheck: ["Проверка орфографии", "Spell check"],
+  settingsThumb: ["Размер превью", "Thumbnail size"], settingsKeywordSize: ["Размер блоков ключевых слов", "Keyword block size"],
+  settingsKeywordHint: ["Меняет размер блоков ключевых слов в карточках и в редакторе.", "Changes the size of keyword blocks in cards and in the editor."],
+  duplicates: ["Дубли ключевых слов", "Keyword duplicates"],
+  tipLimitTitle: ["Максимум символов в заголовке. Выше счётчик краснеет", "Maximum title length. The counter turns red above it"],
+  tipLimitDescription: ["Максимум символов в описании. Выше счётчик краснеет", "Maximum description length. The counter turns red above it"],
+  tipLimitKeywords: ["Максимум ключевых слов. Выше счётчик краснеет", "Maximum number of keywords. The counter turns red above it"],
+  tipLimitDuplicates: ["Сколько раз слово может повторяться в ключевых словах (с формами и в составе фраз). Больше — слова подсвечиваются", "How many times a word may repeat across keywords (including forms and phrases). Above that the words are highlighted"],
+  limitsHint: ["Выше лимита счётчик становится красным. «Дубли ключевых слов»: сколько раз одно слово может повторяться, учитываются только ключевые слова.", "A counter turns red above its limit. “Keyword duplicates”: how many times one word may repeat; only keywords are counted."],
+  copyrightSet: ["В файлы будет записано:", "Will be written to files:"], copyrightEmpty: ["Поле Copyright в файлах будет очищено", "The Copyright field in files will be cleared"],
+  copyrightLeadingSpace: ["Текст не может начинаться с пробела", "Text cannot start with a space"], copyrightPlaceholder: ["Copyright", "Copyright"],
+  colorTip: ["Выбрать цвет: готовые цвета или палитра", "Choose a color: presets or the palette"], colorReset: ["Сброс", "Reset"], colorApply: ["ОК", "OK"],
+  searchPlaceholder: ["Поиск по заголовку, описанию, ключевым словам…", "Search title, description, keywords…"],
+  findLabel: ["Искать:", "Find:"], replaceLabel: ["Заменить на:", "Replace with:"], matchCase: ["Учитывать регистр букв", "Match case"], wholeWords: ["Только целые слова", "Whole words only"],
+  replaceTarget: ["Будет применено к файлам: %d", "Will be applied to files: %d"], replaceResult: ["Заменено вхождений: %d, файлов: %d", "Replacements: %d, files: %d"], replaceAction: ["Заменить", "Replace"],
+  appendToEnd: ["Добавление текста в конец полей", "Append Text to Fields"],
+  appendHint: ["Текст будет добавлен в конец заголовка и описания каждого выбранного файла. Ключевые слова через запятую.", "The text is appended to the end of every selected file’s title and description. Keywords are comma-separated."],
+  appendSelected: ["Выбрано файлов: %d", "Selected files: %d"], appendPosition: ["Позиция слов (с 1, пусто — в конец)", "Keyword position (from 1, empty = end)"],
+  apply: ["Применить", "Apply"], appendResult: ["Добавлено в файлов: %d", "Appended to files: %d"],
+});
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -79,6 +109,21 @@ const THEMES = [
   { id: "sunset", ru: "Закат", en: "Sunset", dark: true, window: "2A1B1F", sidebar: "33212A", card: "3D2630", field: "2B1A22", chip: "55343F", accent: "FF8A5B", text: "FBE9E3", secondary: "C49A93", border: "6A4350", selection: "FFE14D" },
   { id: "sand", ru: "Песок", en: "Sand", dark: false, window: "F4EDE1", sidebar: "EADFCC", card: "FFFBF2", field: "F1E8D6", chip: "E5D8BF", accent: "B4691F", text: "2E261B", secondary: "7C6E58", border: "D6C7A8", selection: "2E7DD7" },
 ];
+// Цвета подсветки: пусто — цвет текущей темы (всегда из готовой палитры), иначе выбор пользователя
+const KW_PRESETS = ["#F8D5C0", "#F4C4BE", "#F7E3A8", "#F2C84B", "#BFE36A", "#B8E0C8", "#C9E0F5", "#DCD3F2", "#C9A8F0", "#F5B26B", "#F29B9B", "#E5484D"];
+const KW_DEF = {
+  dark: { Top10: "#F5B26B", Dup: "#C9A8F0" }, light: { Top10: "#F2C84B", Dup: "#C9A8F0" }, mint: { Top10: "#F8D5C0", Dup: "#C9A8F0" },
+  forest: { Top10: "#F2C84B", Dup: "#C9A8F0" }, sunset: { Top10: "#F7E3A8", Dup: "#C9E0F5" }, sand: { Top10: "#B8E0C8", Dup: "#C9A8F0" },
+};
+const kwDefault = (kind) => (KW_DEF[CFG.theme] || KW_DEF.dark)[kind];
+const kwColor = (kind) => CFG["color" + kind] || kwDefault(kind);
+function applyPrefs() {
+  const th = THEMES.find((x) => x.id === CFG.theme) || THEMES[0], r = document.documentElement.style;
+  r.setProperty("--thumb", CFG.thumbSize + "px"); r.setProperty("--kws", String(CFG.keywordScale));
+  r.setProperty("--c-top10", kwColor("Top10")); r.setProperty("--c-dup", kwColor("Dup"));
+  r.setProperty("--top-a", th.dark ? "50%" : "100%"); r.setProperty("--dup-a", th.dark ? "60%" : "90%");
+  document.body.classList.toggle("nonum", !CFG.showKeywordNumbers); document.body.classList.toggle("dark", !!th.dark);
+}
 function applyTheme() {
   const th = THEMES.find((x) => x.id === CFG.theme) || THEMES[0];
   const r = document.documentElement.style, a = th.accent;
@@ -87,10 +132,13 @@ function applyTheme() {
   for (const k of ["window", "sidebar", "card", "field", "chip", "accent", "text", "secondary", "border", "selection"]) set("--" + k, H(th[k]));
   set("--header", th.header ? H(th.header) : `rgba(${rgb},${th.dark ? 0.2 : 0.16})`);
   r.colorScheme = th.dark ? "dark" : "light";
+  applyPrefs();
 }
 
 // ───────────────────────── Настройки ─────────────────────────
-const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, sidebarCollapsed: false, viewAll: true };
+const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4,
+  thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "",
+  favoritesPinned: false, sidebarCollapsed: false, viewAll: true };
 let CFG = { ...DEFAULTS };
 try { CFG = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("mf.settings") || "{}") }; } catch (_) {}
 const saveCfg = () => { try { localStorage.setItem("mf.settings", JSON.stringify(CFG)); } catch (_) {} };
@@ -133,9 +181,47 @@ const ICONS = {
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  findReplace: '<circle cx="11" cy="11" r="6"/><line x1="20" y1="20" x2="15.5" y2="15.5"/><line x1="3" y1="5" x2="8" y2="5"/><line x1="3" y1="11" x2="5" y2="11"/><line x1="3" y1="17" x2="8" y2="17"/>',
+  append: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="14" y2="12"/><line x1="3" y1="18" x2="14" y2="18"/><line x1="19" y1="14" x2="19" y2="21"/><line x1="15.5" y1="17.5" x2="22.5" y2="17.5"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  eraser: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+  docDown: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="12" y1="10.5" x2="12" y2="17"/><polyline points="9.5 14.5 12 17 14.5 14.5"/>',
+  docUp: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/><line x1="12" y1="17" x2="12" y2="10.5"/><polyline points="9.5 13 12 10.5 14.5 13"/>',
+  star: '<polygon points="12 2 15.1 8.6 22 9.3 16.8 14 18.2 21 12 17.5 5.8 21 7.2 14 2 9.3 8.9 8.6"/>',
+  pin: '<path d="M12 17v5"/><path d="M9 3h6l-1 7 3 3v2H7v-2l3-3z"/>',
+  plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="3" y1="9" x2="7" y2="9"/><line x1="3" y1="15" x2="7" y2="15"/><line x1="17" y1="9" x2="21" y2="9"/><line x1="17" y1="15" x2="21" y2="15"/>',
+  photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
+  chevR: '<polyline points="9 6 15 12 9 18"/>', chevD: '<polyline points="6 9 12 15 18 9"/>',
+  paint: '<path d="M18.4 2.6 14 7l-1.6-1.6a2 2 0 0 0-2.8 0L8 7l9 9 1.6-1.6a2 2 0 0 0 0-2.8L17 10l4.4-4.4a2.1 2.1 0 1 0-3-3z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>',
+  copyright: '<circle cx="12" cy="12" r="10"/><path d="M14.8 14.8a4 4 0 1 1 0-5.6"/>',
+  num: '<text x="1" y="17" font-size="11" font-weight="700" fill="currentColor" stroke="none" font-family="Segoe UI,sans-serif">123</text>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
+  textsize: '<polyline points="4 7 4 4 14 4 14 7"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="7" y1="20" x2="11" y2="20"/><polyline points="15 13 15 11 21 11 21 13"/><line x1="18" y1="11" x2="18" y2="20"/>',
   menu: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24">${ICONS[n]}</svg>`;
+
+// Дубли: слово, повторяющееся в ключевых словах чаще лимита (с формами и в составе фраз) — как в версии для macOS
+const DSKIP = new Set(["a", "an", "the", "of", "in", "on", "at", "and", "with", "for", "to"]);
+const DIRR = { leaves: "leaf", people: "person", children: "child", men: "man", women: "woman", mice: "mouse", geese: "goose", feet: "foot", teeth: "tooth" };
+function dstem(w) {
+  if (DIRR[w]) return DIRR[w];
+  if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3) + "y";
+  if (["ches", "shes", "xes", "sses", "zes"].some((x) => w.endsWith(x))) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith("s") && !["ss", "us", "is"].some((x) => w.endsWith(x))) return w.slice(0, -1);
+  return w;
+}
+const dtokens = (str) => (str.match(/[\p{L}\p{N}]+|[^\p{L}\p{N}]+/gu) || []).map((x) => ({ text: x, word: /^[\p{L}\p{N}]/u.test(x) }));
+function repeatedStems(kws, limit) {
+  const count = new Map();
+  for (const kw of kws) {
+    const ws = new Set(dtokens(kw).filter((x) => x.word).map((x) => x.text.toLowerCase()).filter((w) => !DSKIP.has(w)).map(dstem));
+    for (const w of ws) count.set(w, (count.get(w) || 0) + 1);
+  }
+  return new Set([...count].filter(([, n]) => n > limit).map(([w]) => w));
+}
+const isRepeated = (word, stems) => { const w = word.toLowerCase(); return !DSKIP.has(w) && stems.has(dstem(w)); };
 
 // ───────────────────────── Состояние ─────────────────────────
 const S = {
@@ -391,7 +477,7 @@ async function saveAll() {
   if (!mod.length) { flash(t("noChanges")); return true; }
   const over = mod.filter(overLimit);
   if (over.length && !(await confirmOver(over))) return false;
-  const copyright = CFG.copyrightEnabled && CFG.copyrightText.trim() ? CFG.copyrightText : null;
+  const copyright = CFG.copyrightEnabled ? CFG.copyrightText.trim() : null;   // включён и пусто — Copyright в файле очищается
   let ok = 0, bad = 0;
   await withBusy(t("saving", 0, mod.length), async (setLabel) => {
     for (let i = 0; i < mod.length; i += 40) {
@@ -418,22 +504,23 @@ function confirmOver(items) {
 }
 
 // ───────────────────────── Окна ─────────────────────────
-function modal({ title, body, buttons = [], tabs }) {
-  const ov = el("div", { class: "ov" }), dlg = el("div", { class: "dlg" });
+function modal({ title, body, buttons = [], tabs, tab = 0, cls = "" }) {
+  const ov = el("div", { class: "ov" }), dlg = el("div", { class: "dlg " + cls });
   const bodyEl = el("div", { class: "body" }, body);
   const close = () => ov.remove();
   if (title) dlg.append(el("h3", {}, title));
   if (tabs) {
-    const bar = el("div", { class: "tabs" });
+    const bar = el("div", { class: "tabs" + (tabs.some((x) => x.icon) ? " icons" : "") });
     tabs.forEach((tb, i) => {
-      const b = el("button", { onclick: () => { $$("button", bar).forEach((x) => x.classList.remove("on")); b.classList.add("on"); bodyEl.replaceChildren(tb.render()); } }, tb.label);
-      if (i === 0) b.classList.add("on"); bar.append(b);
+      const b = el("button", { onclick: () => { $$("button", bar).forEach((x) => x.classList.remove("on")); b.classList.add("on"); bodyEl.replaceChildren(tb.render()); } },
+        tb.icon ? el("span", { html: icon(tb.icon) }) : null, el("span", {}, tb.label));
+      if (i === tab) b.classList.add("on"); bar.append(b);
     });
-    dlg.append(bar); bodyEl.replaceChildren(tabs[0].render());
+    dlg.append(bar); bodyEl.replaceChildren(tabs[tab].render());
   }
   dlg.append(bodyEl);
   const foot = el("div", { class: "foot" });
-  for (const b of buttons) foot.append(el("button", { class: "btn" + (b.primary ? " primary" : "") + (b.danger ? " danger" : ""), onclick: () => { close(); b.fn && b.fn(); } }, b.label));
+  for (const b of buttons) foot.append(el("button", { class: "btn" + (b.primary ? " primary" : "") + (b.danger ? " danger" : "") + (b.soft ? " soft" : ""), onclick: () => { close(); b.fn && b.fn(); } }, b.label));
   if (buttons.length) dlg.append(foot);
   ov.append(dlg); ov.addEventListener("mousedown", (e) => { if (e.target === ov && buttons.length <= 1) close(); });
   $("#modals").append(ov);
@@ -460,7 +547,7 @@ async function withBusy(label, fn) {
 }
 function showMenu(x, y, items) {
   const m = $("#ctx"); m.replaceChildren();
-  for (const it of items) { if (it.sep) { m.append(el("hr", { style: "border:0;border-top:1px solid var(--border);margin:4px 0" })); continue; } m.append(el("div", { onclick: () => { hideMenu(); it.fn(); } }, it.label)); }
+  for (const it of items) { if (it.sep) { m.append(el("hr", { style: "border:0;border-top:1px solid var(--border);margin:4px 0" })); continue; } m.append(el("div", { onclick: () => { hideMenu(); it.fn(); } }, el("span", {}, it.label), it.kbd ? el("span", { class: "kbd" }, it.kbd) : null)); }
   m.style.display = "block";
   const w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + "px"; m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + "px";
@@ -469,40 +556,62 @@ const hideMenu = () => { $("#ctx").style.display = "none"; };
 document.addEventListener("mousedown", (e) => { if (!e.target.closest("#ctx")) hideMenu(); });
 
 // ───────────────────────── Отрисовка ─────────────────────────
+function appMenu(e) {
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [
+    { label: t("openFolder"), kbd: "Ctrl+O", fn: () => pickFolder(false) }, { label: t("openFiles"), fn: pickFiles },
+    { label: t("addFavorite"), kbd: "Ctrl+Shift+O", fn: () => pickFolder(true) }, { sep: true },
+    { label: t("menuSave"), kbd: "Ctrl+S", fn: saveAll }, { label: t("undo"), kbd: "Ctrl+Z", fn: doUndo }, { label: t("redo"), kbd: "Ctrl+Shift+Z", fn: doRedo }, { sep: true },
+    { label: t("importSettings"), fn: importSettings }, { label: t("exportSettings"), fn: exportSettings }, { sep: true },
+    { label: t("menuSettings"), kbd: "Ctrl+,", fn: () => openSettings() }, { label: t("aboutApp"), fn: about }]);
+}
+function setView(all) { CFG.viewAll = all; if (!all && !S.selFolder && S.order.length) S.selFolder = S.order[0]; saveCfg(); fullRender(); }
+function viewMenu(e) {
+  const r = e.currentTarget.getBoundingClientRect();
+  showMenu(r.left, r.bottom + 4, [{ label: (CFG.viewAll ? "✓  " : "     ") + t("viewAll"), fn: () => setView(true) }, { label: (CFG.viewAll ? "     " : "✓  ") + t("viewNested"), fn: () => setView(false) }]);
+}
+// Панель как в macOS: иконка и подпись снизу; подписи и порядок — по умолчанию
 function renderTop() {
   const bar = $("#topbar"); bar.replaceChildren();
-  const tb = (ic, tip, fn, cls = "") => el("button", { class: "tb " + cls, title: tip, html: icon(ic), onclick: fn });
+  const tb = (ic, label, tip, fn, cls = "") => el("button", { class: "tbx " + cls, title: tip, onclick: fn }, el("span", { class: "gl", html: icon(ic) }), el("span", { class: "lbl" }, label));
+  const sep = () => el("span", { class: "sep" });
   bar.append(
-    tb("menu", t("menu"), (e) => { const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left, r.bottom + 4, [
-      { label: t("openFolder"), fn: () => pickFolder(false) }, { label: t("openFiles"), fn: pickFiles }, { label: t("addFavorite"), fn: () => pickFolder(true) }, { sep: true },
-      { label: t("importCSV"), fn: importCSV }, { label: t("exportCSV"), fn: exportCSV }, { sep: true },
-      { label: t("importSettings"), fn: importSettings }, { label: t("exportSettings"), fn: exportSettings }, { sep: true }, { label: t("aboutApp"), fn: about }]); }),
-    el("span", { class: "sep" }),
-    tb("folder", t("tipOpen"), () => pickFolder(false)),
-    tb("save", t("tipSave"), saveAll, "save"), tb("undo", t("tipUndo"), doUndo, "undo"), tb("redo", t("tipRedo"), doRedo, "redo"),
-    el("span", { class: "sep" }),
-    tb("up", t("importCSVTip"), importCSV), tb("down", t("exportCSVTip"), exportCSV), tb("trash", t("clearSelected"), clearSelectedAsk, "clr"),
+    el("button", { class: "tb menu", title: t("menu"), html: icon("menu"), onclick: appMenu }), sep(),
+    tb("folder", t("tbOpen"), t("tipOpen"), () => pickFolder(false)),
+    tb("findReplace", t("tbFindReplace"), t("tipFindReplace"), findReplaceDlg),
+    tb("append", t("tbAppend"), t("tipAppend"), appendDlg, "app"), sep(),
+    tb("eye", t("tbView"), t("tipView"), viewMenu),
     el("span", { class: "grow" }),
-    tb("sliders", t("settings"), openSettings));
+    tb("eraser", t("tbClear"), t("clearSelected"), clearSelectedAsk, "clr"), sep(),
+    tb("docDown", t("importCSV"), t("importCSVTip"), importCSV), tb("docUp", t("exportCSV"), t("exportCSVTip"), exportCSV), sep(),
+    tb("undo", t("undo"), t("tipUndo"), doUndo, "undo"), tb("redo", t("redo"), t("tipRedo"), doRedo, "redo"), tb("save", t("save"), t("tipSave"), saveAll, "save"));
 }
 function renderSidebar() {
   const sb = $("#sidebar"); sb.replaceChildren();
-  const row = (path, { depth = 0, label, loose = false, openable = true } = {}) => {
-    const k = key(path), kids = loose ? [] : S.subs.get(k) || [], isOpen = S.expanded.has(k);
-    const r = el("div", { class: "sb-row" + (S.selFolder === (loose ? key(LOOSE + path) : k) ? " sel" : ""), style: `padding-left:${8 + depth * 14}px`, title: path,
-      onclick: () => (loose ? ((S.selFolder = key(LOOSE + path)), fullRender()) : selectFolder(path)),
+  const countOf = (k) => { const a = S.byFolder.get(k); return a ? String(a.length) : ""; };
+  const card = (into, path, { depth = 0, label, loose = false, fav = false, closer = null } = {}) => {
+    const k = key(path), kids = loose ? [] : S.subs.get(k) || [], isOpen = S.expanded.has(k), selKey = loose ? key(LOOSE + path) : k;
+    into.append(el("div", { class: "sb-card" + (depth ? " sub" : "") + (S.selFolder === selKey ? " sel" : ""), style: depth ? `margin-left:${depth * 14}px` : "", title: path,
+      onclick: () => (loose ? ((S.selFolder = selKey), fullRender()) : selectFolder(path)),
       oncontextmenu: (e) => { e.preventDefault(); folderMenu(e, path, loose); } },
-      el("span", { class: "ar", onclick: (e) => { e.stopPropagation(); isOpen ? S.expanded.delete(k) : S.expanded.add(k); renderSidebar(); } }, kids.length ? (isOpen ? "▾" : "▸") : ""),
-      el("span", { html: icon("folderPlain") }), el("span", { class: "nm" }, label || baseName(path)));
-    sb.append(r);
-    if (isOpen) for (const c of kids) row(c, { depth: depth + 1 });
+      el("span", { class: "ar", html: kids.length ? icon(isOpen ? "chevD" : "chevR") : "", onclick: (e) => { if (!kids.length) return; e.stopPropagation(); isOpen ? S.expanded.delete(k) : S.expanded.add(k); renderSidebar(); } }),
+      el("span", { class: "ico", html: icon(fav ? "star" : "folderPlain") }),
+      el("span", { class: "nm" }, label || baseName(path)),
+      el("span", { class: "cnt2" }, countOf(selKey)),
+      closer ? el("button", { class: "xb", title: closer.tip, onclick: (e) => { e.stopPropagation(); closer.fn(); } }, "×") : null));
+    if (isOpen) for (const c of kids) card(into, c, { depth: depth + 1 });
   };
-  sb.append(el("div", { class: "sb-title" }, t("favorites")));
-  if (!S.favs.length) sb.append(el("div", { class: "sb-empty" }, "—"));
-  for (const f of S.favs) row(f);
-  sb.append(el("div", { class: "sb-title" }, t("opened")));
-  if (!S.folders.length) sb.append(el("div", { class: "sb-empty" }, t("placeholderTitle")));
-  for (const f of S.folders) { if (f.loose) row(f.real, { label: f.name, loose: true }); else row(f.path); }
+  const hb = (ic, tip, fn, on) => el("button", { title: tip, class: on ? "on" : "", html: icon(ic), onclick: fn });
+  const head = (title, ...btns) => el("div", { class: "sb-head" }, el("span", {}, title), el("span", { class: "sp" }), ...btns);
+
+  const fav = el("div", { id: "favblock", class: CFG.favoritesPinned ? "pinned" : "" },
+    head(t("favorites"), hb("pin", t("tipPin"), () => { CFG.favoritesPinned = !CFG.favoritesPinned; saveCfg(); renderSidebar(); }, CFG.favoritesPinned), hb("plus", t("addFavorite"), () => pickFolder(true))));
+  if (!S.favs.length) fav.append(el("div", { class: "sb-empty" }, "—"));
+  for (const f of S.favs) card(fav, f, { fav: true, closer: { tip: t("removeFromFavorites"), fn: () => { S.favs = S.favs.filter((x) => key(x) !== key(f)); saveSession(); renderSidebar(); } } });
+  sb.append(fav, el("div", { class: "sb-rule" }), head(t("opened"), hb("plus", t("tipOpen"), () => pickFolder(false))));
+  const box = el("div", {}); sb.append(box);
+  if (!S.folders.length) box.append(el("div", { class: "sb-empty" }, t("placeholderTitle")));
+  for (const f of S.folders) card(box, f.loose ? f.real : f.path, { label: f.loose ? f.name : null, loose: f.loose, closer: { tip: t("removeFromList"), fn: () => closeFolder(f) } });
 }
 function folderMenu(e, path, loose) {
   const isFav = S.favs.some((f) => key(f) === key(path)), ref = S.folders.find((f) => f.path === (loose ? LOOSE + path : path));
@@ -514,37 +623,35 @@ function folderMenu(e, path, loose) {
 }
 function renderQuickbar() {
   const q = $("#quickbar"); q.replaceChildren();
-  const input = el("input", { class: "search", placeholder: t("search"), value: S.search, oninput: (e) => { S.search = e.target.value; renderList(); updateBars(); } });
-  q.append(el("button", { class: "btn", onclick: () => { S.selected = new Set(visibleItems().map((i) => i.id)); paintSelection(); updateBars(); } }, t("selectAll")),
-    el("span", { class: "info" }), input,
-    el("span", { class: "seg" }, el("button", { class: CFG.viewAll ? "on" : "", onclick: () => { CFG.viewAll = true; saveCfg(); fullRender(); } }, t("viewAll")),
-      el("button", { class: CFG.viewAll ? "" : "on", onclick: () => { CFG.viewAll = false; if (!S.selFolder && S.order.length) S.selFolder = S.order[0]; saveCfg(); fullRender(); } }, t("viewNested"))),
-    el("span", { class: "flash" }, S.flashText));
+  const all = el("input", { type: "checkbox", id: "selall", title: t("selectAll"), onchange: (e) => { S.selected = e.target.checked ? new Set(visibleItems().map((i) => i.id)) : new Set(); paintSelection(); updateBars(); } });
+  const input = el("input", { class: "search", placeholder: t("searchPlaceholder"), value: S.search, oninput: (e) => { S.search = e.target.value; renderList(); updateBars(); } });
+  q.append(el("label", { class: "selall", title: t("selectAll") }, all), input, el("span", { class: "info" }), el("span", { class: "flash" }, S.flashText));
 }
 function updateBars() {
+  const vis = visibleItems(), mod = S.items.filter(isModified).length, sel = S.selected.size;
   const info = $("#quickbar .info");
-  if (info) { const vis = visibleItems(), mod = S.items.filter(isModified).length, sel = S.selected.size;
-    info.replaceChildren(t("itemsCount", vis.length), "  ·  ", t("modifiedCount", mod), sel ? "  ·  " + t("selectedCount", sel) : ""); }
-  const dirty = S.items.some(isModified);
-  const sv = $(".tb.save"); if (sv) sv.classList.toggle("dirty", dirty);
-  const u = $(".tb.undo"), r = $(".tb.redo"), c = $(".tb.clr");
-  if (u) u.disabled = !S.undo.length; if (r) r.disabled = !S.redo.length; if (c) c.disabled = !S.selected.size;
+  if (info) info.replaceChildren(t("itemsCount", vis.length), "  ·  ", t("modifiedCount", mod), sel ? "  ·  " + t("selectedCount", sel) : "");
+  const sa = $("#selall");
+  if (sa) { sa.checked = vis.length > 0 && vis.every((i) => S.selected.has(i.id)); sa.indeterminate = !sa.checked && vis.some((i) => S.selected.has(i.id)); }
+  const sv = $(".tbx.save"); if (sv) sv.classList.toggle("dirty", mod > 0);
+  const off = (q, v) => { const b = $(q); if (b) b.disabled = v; };
+  off(".tbx.undo", !S.undo.length); off(".tbx.redo", !S.redo.length); off(".tbx.clr", !sel); off(".tbx.app", !sel);
 }
 
 function cardEl(it) {
   const c = el("div", { class: "card", "data-id": it.id });
   const mini = (ic, tip, cls) => el("button", { class: "mini " + cls, title: tip, html: icon(ic) });
-  const fh = (name, cls) => el("div", { class: "fh" }, el("b", {}, t(name)), el("span", { class: "cnt " + cls, title: t("tipCounter") }), mini("copy", t("copyField"), "cp"), mini("x", t("clearField"), "cl"));
+  const fh = (name, cls) => el("div", { class: "fh" }, el("b", {}, t(name)), el("span", { class: "cnt " + cls, title: t("tipCounter") }), el("span", { class: "pair" }, mini("copy", t("copyField"), "cp"), mini("x", t("clearField"), "cl")));
   const thumb = el("div", { class: "thumb" });
-  const src = convertFileSrc(it.path);
+  const src = convertFileSrc(it.path), sp = String(!!CFG.spellCheck);
   if (it.kind === "video") { const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true; thumb.append(v, el("span", { class: "play" }, "▶")); }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
   c.append(
-    el("div", { class: "chead" }, el("span", { class: "fname" }, it.name), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" })),
+    el("div", { class: "chead" }, el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" })),
     el("div", { class: "cbody" }, thumb, el("div", { class: "fields" },
-      fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: "true" }),
-      fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: "true" }),
-      fh("keywords", "ck"), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: "true" })))));
+      fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: sp }),
+      fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: sp }),
+      fh("keywords", "ck"), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: sp })))));
   it.el = c; patchCard(it, true); return c;
 }
 function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.max(58, ta.scrollHeight + 2) + "px"; }
@@ -554,18 +661,22 @@ function patchCard(it, force, setFields) {
   if (ti.value !== v.title && (setFields || document.activeElement !== ti)) ti.value = v.title;
   if (de.value !== v.description && (setFields || document.activeElement !== de)) de.value = v.description;
   fit(de);
-  const cnt = (sel, n, lim) => { const e = $(sel, c); e.textContent = `${n}/${lim}`; e.classList.toggle("over", n > lim); e.classList.toggle("ok", n <= lim); };
+  const cnt = (sel, n, lim) => { const e = $(sel, c); e.replaceChildren(el("b", {}, String(n)), " / " + lim); e.classList.toggle("over", n > lim); e.classList.toggle("ok", n <= lim); };
   cnt(".ct", chars(v.title), LIMIT_TITLE()); cnt(".cd", chars(v.description), LIMIT_DESC()); cnt(".ck", v.keywords.length, LIMIT_KW());
   c.classList.toggle("dirty", isModified(it)); c.classList.toggle("sel", S.selected.has(it.id));
+  $(".ttl", c).textContent = v.title;
   $(".err", c).textContent = it.error || ""; $(".err", c).title = it.error || "";
   renderChips(it);
 }
 function renderChips(it) {
   const area = $(".kw", it.el), input = $(".kwin", area);
   $$(".chip", area).forEach((x) => x.remove());
+  const rep = CFG.highlightDups ? repeatedStems(it.values.keywords, CFG.limitDuplicates) : new Set();
   it.values.keywords.forEach((k, i) => {
-    const chip = el("span", { class: "chip", "data-i": i }, el("span", {}, k), el("button", { class: "x", title: t("tipRemoveKeyword"), "data-i": i }, "×"));
-    area.insertBefore(chip, input);
+    const w = el("span", { class: "w" });
+    for (const tk of dtokens(k)) { if (rep.size && tk.word && isRepeated(tk.text, rep)) w.append(el("mark", {}, tk.text)); else w.append(tk.text); }
+    area.insertBefore(el("span", { class: "chip" + (CFG.highlightTop10 && i < 10 ? " top" : ""), "data-i": i },
+      el("span", { class: "num" }, String(i + 1)), w, el("button", { class: "x", title: t("tipRemoveKeyword"), "data-i": i }, "×")), input);
   });
 }
 function fullRender() { renderSidebar(); renderQuickbar(); renderList(); updateBars(); }
@@ -765,38 +876,169 @@ function exportCSV() {
 }
 
 // ───────────────────────── Настройки ─────────────────────────
-function openSettings() {
-  const num = (k, lbl) => el("div", { class: "row" }, el("label", {}, t(lbl)), el("input", { type: "number", min: "1", value: CFG[k], style: "width:90px", oninput: (e) => { const n = parseInt(e.target.value, 10); if (n > 0) { CFG[k] = n; saveCfg(); S.items.forEach((i) => patchCard(i)); } } }));
-  modal({ title: t("settings"), buttons: [{ label: t("close"), primary: true }], tabs: [
-    { label: t("tabAppearance"), render: () => el("div", {},
-      el("div", { class: "row" }, el("label", {}, t("settingsLanguage")), el("span", { class: "seg" }, ["ru", "en"].map((l) => el("button", { class: CFG.language === l ? "on" : "", onclick: (e) => { CFG.language = l; saveCfg(); fullRender(); renderTop(); $(".ov").remove(); openSettings(); } }, l === "ru" ? "Русский" : "English")))),
-      el("div", { class: "hint" }, t("settingsTheme")),
-      el("div", { class: "themes" }, THEMES.map((th) => el("div", { class: "theme" + (CFG.theme === th.id ? " on" : ""), onclick: (e) => { CFG.theme = th.id; saveCfg(); applyTheme(); $$(".theme").forEach((x) => x.classList.remove("on")); e.currentTarget.classList.add("on"); } },
-        el("div", { class: "sw" }, ["window", "card", "accent", "selection"].map((k) => el("i", { style: `background:#${th[k]}` }))), CFG.language === "en" ? th.en : th.ru)))) },
-    { label: t("tabCopyright"), render: () => el("div", {},
-      el("div", { class: "row" }, el("label", {}, t("settingsCopyrightToggle")), el("input", { type: "checkbox", checked: CFG.copyrightEnabled, onchange: (e) => { CFG.copyrightEnabled = e.target.checked; saveCfg(); } })),
-      el("div", { class: "row" }, el("label", {}, t("copyrightText")), el("input", { type: "text", value: CFG.copyrightText, style: "flex:1;min-width:260px", oninput: (e) => { CFG.copyrightText = e.target.value; saveCfg(); } }))) },
-    { label: t("tabLimits"), render: () => el("div", {}, num("limitTitle", "limitTitle"), num("limitDescription", "limitDescription"), num("limitKeywords", "limitKeywords"),
-      el("div", { class: "hint" }, t("limitsHint")),
-      el("button", { class: "btn", onclick: () => { Object.assign(CFG, { limitTitle: 100, limitDescription: 200, limitKeywords: 49 }); saveCfg(); S.items.forEach((i) => patchCard(i)); $(".ov").remove(); openSettings(); } }, t("resetLimits"))) },
+// ───────────────────────── Найти и заменить / Добавить в конец ─────────────────────────
+function formRow(labelKey, node) { return el("div", { class: "row" }, el("label", {}, t(labelKey)), node); }
+function checkbox(label, on) { const i = el("input", { type: "checkbox", checked: !!on }); return { i, node: el("label", { class: "chk" }, i, label) }; }
+function findReplaceDlg() {
+  const targets = selectedItems().length ? selectedItems() : visibleItems();
+  if (!targets.length) return;
+  const f = el("input", { type: "text", class: "inp", style: "flex:1" }), r = el("input", { type: "text", class: "inp", style: "flex:1" });
+  const ct = checkbox(t("title"), true), cd = checkbox(t("description"), true), ck = checkbox(t("keywords"), true), cc = checkbox(t("matchCase"), false), cw = checkbox(t("wholeWords"), false);
+  modal({ title: t("findReplace"), body: [formRow("findLabel", f), formRow("replaceLabel", r), el("div", { class: "checks" }, ct.node, cd.node, ck.node), el("div", { class: "checks" }, cc.node, cw.node), el("div", { class: "hint" }, t("replaceTarget", targets.length))],
+    buttons: [{ label: t("cancel") }, { label: t("replaceAction"), primary: true, fn: () => {
+      const find = f.value; if (!find) return;
+      let pat = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (cw.i.checked) pat = "(?<![\\p{L}\\p{N}_])" + pat + "(?![\\p{L}\\p{N}_])";
+      const re = new RegExp(pat, "gu" + (cc.i.checked ? "" : "i")), rep = r.value;
+      let occ = 0, files = 0;
+      const apply = (str) => { let n = 0; const out = str.replace(re, () => { n++; return rep; }); return [out, n]; };
+      change(targets, (it) => {
+        let hit = 0;
+        if (ct.i.checked) { const [o, n] = apply(it.values.title); if (n) { it.values.title = o; hit += n; } }
+        if (cd.i.checked) { const [o, n] = apply(it.values.description); if (n) { it.values.description = o; hit += n; } }
+        if (ck.i.checked) { let tot = 0; const list = it.values.keywords.map((k) => { const [o, n] = apply(k); tot += n; return o; }); if (tot) { it.values.keywords = cleanKeywords(list); hit += tot; } }
+        if (hit) { occ += hit; files++; }
+      });
+      flash(t("replaceResult", occ, files)); } }] });
+}
+function appendDlg() {
+  const targets = selectedItems(); if (!targets.length) return;
+  const mk = (st) => el("input", { type: "text", class: "inp", style: st || "flex:1" });
+  const ti = mk(), de = mk(), kw = mk(), pos = el("input", { type: "number", class: "inp", min: "1", style: "width:90px" });
+  modal({ title: t("appendToEnd"), body: [el("div", { class: "hint" }, t("appendHint")), el("div", { class: "hint" }, t("appendSelected", targets.length)), formRow("title", ti), formRow("description", de), formRow("keywords", kw), formRow("appendPosition", pos)],
+    buttons: [{ label: t("cancel") }, { label: t("apply"), primary: true, fn: () => {
+      const words = cleanKeywords(kw.value.split(/[,;\n]+/)), p = parseInt(pos.value, 10) > 0 ? parseInt(pos.value, 10) : null;
+      change(targets, (it) => {
+        if (ti.value) it.values.title += ti.value;
+        if (de.value) it.values.description += de.value;
+        if (words.length) {
+          const have = new Set(it.values.keywords.map((k) => k.toLowerCase())), fresh = words.filter((w) => !have.has(w.toLowerCase()));
+          if (fresh.length) { const a = [...it.values.keywords]; a.splice(p ? Math.min(p - 1, a.length) : a.length, 0, ...fresh); it.values.keywords = a; }
+        }
+      });
+      flash(t("appendResult", targets.length)); } }] });
+}
+
+function refreshPrefs(kind) {
+  applyPrefs();
+  $$(".csw").forEach((b) => { b.style.background = kwColor(b.dataset.kind); });
+  if (kind === "spell") $$(".fld,.kwin").forEach((x) => { x.spellcheck = !!CFG.spellCheck; });
+  if (kind === "kw" || kind === "all") S.items.forEach((i) => patchCard(i));
+}
+function colorPopover(anchor, kind) {
+  $$(".cpop").forEach((x) => x.remove());
+  let pending = kwColor(kind);
+  const pop = el("div", { class: "cpop" }), prev = el("div", { class: "prev" }), hex = el("span", { class: "hexv" });
+  const native = el("input", { type: "color", class: "native", title: t("colorTip") });
+  const pal = el("div", { class: "pal" });
+  const set = (c) => { pending = c.toUpperCase(); prev.style.background = pending; hex.textContent = pending; if (/^#[0-9A-F]{6}$/.test(pending)) native.value = pending.toLowerCase(); $$("button", pal).forEach((b) => b.classList.toggle("on", b.dataset.c === pending)); };
+  KW_PRESETS.forEach((c) => pal.append(el("button", { "data-c": c, style: `background:${c}`, "aria-label": c, onclick: () => set(c) })));
+  native.addEventListener("input", () => set(native.value));
+  const away = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { pop.remove(); document.removeEventListener("mousedown", away, true); } };
+  const done = (fn) => () => { pop.remove(); document.removeEventListener("mousedown", away, true); if (fn) fn(); };
+  pop.append(pal, el("div", { class: "mid" }, prev, native, hex),
+    el("div", { class: "btns" },
+      el("button", { class: "btn soft", onclick: done(() => { CFG["color" + kind] = ""; saveCfg(); refreshPrefs("kw"); }) }, t("colorReset")), el("span", { class: "sp" }),
+      el("button", { class: "btn", onclick: done() }, t("cancel")),
+      el("button", { class: "btn primary", onclick: done(() => { CFG["color" + kind] = pending; saveCfg(); refreshPrefs("kw"); }) }, t("colorApply"))));
+  document.body.append(pop); set(pending);
+  const r = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(r.left - 20, innerWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = Math.max(8, Math.min(r.bottom + 8, innerHeight - pop.offsetHeight - 8)) + "px";
+  document.addEventListener("mousedown", away, true);
+}
+function appearanceTab(rebuild) {
+  const root = el("div", { class: "set" });
+  const lang = el("span", { class: "seg" }, ["ru", "en"].map((l) => el("button", { class: CFG.language === l ? "on" : "", onclick: () => { CFG.language = l; saveCfg(); fullRender(); renderTop(); rebuild(0); } }, l === "ru" ? "Русский" : "English")));
+  root.append(el("div", { class: "grp" }, el("div", { class: "line" }, el("span", {}, t("settingsLanguage")), el("span", { class: "sp" }), lang)));
+  root.append(el("div", { class: "cap" }, t("settingsTheme")));
+  root.append(el("div", { class: "grp" }, el("div", { class: "tswatches" }, THEMES.map((th) => el("div", { class: "ts" + (CFG.theme === th.id ? " on" : ""), onclick: (e) => {
+      CFG.theme = th.id; saveCfg(); applyTheme(); $$(".ts").forEach((x) => x.classList.remove("on")); e.currentTarget.classList.add("on"); refreshPrefs("all"); } },
+    el("div", { class: "tpv", style: `background:#${th.window}` }, el("i", { class: "s", style: `background:#${th.sidebar}` }),
+      el("div", { class: "m" }, [0, 1].map(() => el("i", { style: `background:#${th.card}` }, el("b", { style: `background:#${th.accent}` }))))),
+    CFG.language === "en" ? th.en : th.ru)))));
+  const slider = (ic, label, key, min, max, step, fmt) => {
+    const val = el("span", { class: "val" }, fmt(CFG[key]));
+    return el("div", { class: "line" }, el("span", { class: "ic", html: icon(ic) }), el("span", {}, label), el("span", { class: "sp" }),
+      el("input", { type: "range", min, max, step, value: CFG[key], oninput: (e) => { CFG[key] = +e.target.value; val.textContent = fmt(CFG[key]); saveCfg(); applyPrefs(); } }), val);
+  };
+  root.append(el("div", { class: "grp" },
+    slider("image", t("settingsThumb"), "thumbSize", 100, 320, 20, (v) => Math.round(v) + " px"),
+    slider("textsize", t("settingsKeywordSize"), "keywordScale", 0.8, 1.6, 0.1, (v) => Math.round(v * 100) + "%")));
+  root.append(el("div", { class: "hint" }, t("settingsKeywordHint")));
+  const tog = (label, key, kind, kindColor) => el("div", { class: "line" }, el("span", {}, label),
+    kindColor ? el("button", { class: "csw", "data-kind": kindColor, title: t("colorTip"), style: `background:${kwColor(kindColor)}`, onclick: (e) => colorPopover(e.currentTarget, kindColor) }) : null,
+    el("span", { class: "sp" }), el("label", { class: "tog" }, el("input", { type: "checkbox", checked: !!CFG[key], onchange: (e) => { CFG[key] = e.target.checked; saveCfg(); refreshPrefs(kind); } })));
+  root.append(el("div", { class: "grp" },
+    tog(t("kwNumbers"), "showKeywordNumbers", "kw"),
+    tog(t("kwTop10"), "highlightTop10", "kw", "Top10"),
+    tog(t("spellCheck"), "spellCheck", "spell"),
+    tog(t("kwDups"), "highlightDups", "kw", "Dup")));
+  return root;
+}
+function copyrightTab() {
+  const root = el("div", { class: "set" }), msg = el("div", { class: "cmsg" }), res = el("div", { class: "cres" });
+  const input = el("input", { type: "text", class: "inp wide", placeholder: t("copyrightPlaceholder"), value: CFG.copyrightText });
+  const show = () => {
+    const txt = CFG.copyrightText.trim();
+    res.className = "cres " + (txt ? "ok" : "wn");
+    res.textContent = txt ? t("copyrightSet") + " " + txt : t("copyrightEmpty");
+  };
+  input.addEventListener("input", () => {
+    if (/^\s/.test(input.value)) {                       // пробел первым символом не вводится: сразу удаляется
+      input.value = input.value.replace(/^\s+/, ""); input.classList.add("bad"); msg.textContent = t("copyrightLeadingSpace");
+      clearTimeout(input._t); input._t = setTimeout(() => { input.classList.remove("bad"); msg.textContent = ""; }, 3000);
+    }
+    CFG.copyrightText = input.value; saveCfg(); show();
+  });
+  root.append(el("div", { class: "grp" },
+    el("div", { class: "line" }, el("span", {}, t("settingsCopyrightToggle")), el("span", { class: "sp" }), el("label", { class: "tog" }, el("input", { type: "checkbox", checked: CFG.copyrightEnabled, onchange: (e) => { CFG.copyrightEnabled = e.target.checked; saveCfg(); } }))),
+    el("div", { class: "line col" }, input, msg, res)));
+  show(); return root;
+}
+function limitsTab() {
+  const root = el("div", { class: "set" });
+  const row = (label, key, tip) => {
+    const inp = el("input", { type: "number", class: "inp num", min: "1", max: "9999", value: CFG[key], oninput: (e) => { const n = parseInt(e.target.value, 10); if (n > 0) { CFG[key] = n; saveCfg(); S.items.forEach((i) => patchCard(i)); } } });
+    return el("div", { class: "line", title: t(tip) }, el("span", {}, label), el("span", { class: "sp" }), inp);
+  };
+  root.append(el("div", { class: "grp" }, row(t("title"), "limitTitle", "tipLimitTitle"), row(t("description"), "limitDescription", "tipLimitDescription"),
+    row(t("keywords"), "limitKeywords", "tipLimitKeywords"), row(t("duplicates"), "limitDuplicates", "tipLimitDuplicates")));
+  root.append(el("div", { class: "hint" }, t("limitsHint")));
+  root.append(el("div", { class: "rowend" }, el("button", { class: "btn", onclick: () => { Object.assign(CFG, { limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4 }); saveCfg(); S.items.forEach((i) => patchCard(i)); $$(".ov").forEach((x) => x.remove()); openSettings(2); } }, t("resetLimits"))));
+  return root;
+}
+function openSettings(tab = 0) {
+  const rebuild = (n) => { $$(".ov").forEach((x) => x.remove()); openSettings(n); };
+  modal({ title: t("settings"), cls: "settings", tab, buttons: [{ label: t("close"), primary: true }], tabs: [
+    { label: t("tabAppearance"), icon: "paint", render: () => appearanceTab(rebuild) },
+    { label: t("tabCopyright"), icon: "copyright", render: copyrightTab },
+    { label: t("tabLimits"), icon: "num", render: limitsTab },
   ] });
 }
+const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "viewAll"];
 async function exportSettings() {
   const path = await dialogApi.save({ defaultPath: "MetaFlow-settings.json", filters: [{ name: "JSON", extensions: ["json"] }] }); if (!path) return;
-  const { language, theme, copyrightEnabled, copyrightText, limitTitle, limitDescription, limitKeywords } = CFG;
-  await invoke("write_text", { path, content: JSON.stringify({ version: 1, language, theme, copyrightEnabled, copyrightText, limitTitle, limitDescription, limitKeywords }, null, 2) });
+  const out = { version: 3 }; for (const k of SETTING_KEYS) out[k] = CFG[k];
+  await invoke("write_text", { path, content: JSON.stringify(out, null, 2) });
   flash(t("settingsExported"));
 }
 async function importSettings() {
   const p = await dialogApi.open({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] }); if (!p) return;
   try {
     const s = JSON.parse(await invoke("read_text_auto", { path: p }));
-    for (const k of ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords"]) if (s[k] != null) CFG[k] = s[k];
-    saveCfg(); applyTheme(); renderTop(); fullRender(); S.items.forEach((i) => patchCard(i)); flash(t("settingsImported"));
+    for (const k of SETTING_KEYS) {
+      if (s[k] == null || typeof s[k] !== typeof DEFAULTS[k]) continue;
+      if (k === "theme" && !THEMES.some((x) => x.id === s[k])) continue;
+      if ((k === "colorTop10" || k === "colorDup") && s[k] && !/^#[0-9A-Fa-f]{6}$/.test(s[k])) continue;
+      CFG[k] = k === "copyrightText" ? s[k].replace(/^\s+/, "") : s[k];
+    }
+    saveCfg(); applyTheme(); applySidebar(); renderTop(); fullRender(); S.items.forEach((i) => patchCard(i)); flash(t("settingsImported"));
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.66", ev = "—";
+  let v = "0.67", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
@@ -809,7 +1051,8 @@ document.addEventListener("keydown", (e) => {
   if (k === "s") { e.preventDefault(); saveAll(); }
   else if (k === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); }
   else if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); doRedo(); }
-  else if (k === "o") { e.preventDefault(); pickFolder(false); }
+  else if (k === "o") { e.preventDefault(); pickFolder(e.shiftKey); }
+  else if (k === ",") { e.preventDefault(); openSettings(); }
   else if (k === "a" && !inField) { e.preventDefault(); S.selected = new Set(visibleItems().map((i) => i.id)); paintSelection(); updateBars(); }
 });
 document.addEventListener("contextmenu", (e) => { if (!e.target.closest("#list,#sidebar")) e.preventDefault(); });
