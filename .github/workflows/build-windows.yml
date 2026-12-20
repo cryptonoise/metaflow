@@ -51,10 +51,22 @@ jobs:
             for URL in ${HURL:+"$HURL"} "https://exiftool.org/exiftool-${VER}_64.zip" \
                        "https://sourceforge.net/projects/exiftool/files/exiftool-${VER}_64.zip/download" \
                        "https://downloads.sourceforge.net/project/exiftool/exiftool-${VER}_64.zip"; do
-              CODE=$(curl -sL --retry 2 --max-time 180 -A "$UA" -e "https://exiftool.org/" -o et.zip -w '%{http_code}' "$URL" || true)
+              case "$URL" in *sourceforge*) A="curl/8.5.0";; *) A="$UA";; esac
+              CODE=$(curl -sL --retry 2 --max-time 180 -A "$A" -e "https://exiftool.org/" -o et.zip -w '%{http_code}' "$URL" || true)
+              # SourceForge может отдать HTML-страницу с автопереходом на зеркало — идём по ссылке
+              for hop in 1 2 3; do
+                [ "$CODE" = "200" ] && ! zip_ok et.zip && grep -qiE 'http-equiv="?refresh|downloads\.sourceforge\.net' et.zip 2>/dev/null || break
+                MIR=$(grep -oiE 'url=[^"'"'"' >]+' et.zip | head -1 | sed -E 's/^[uU][rR][lL]=//; s/&amp;/\&/g')
+                [ -n "$MIR" ] || MIR=$(grep -oE 'https://downloads\.sourceforge\.net/[^"'"'"' <>]+' et.zip | head -1 | sed 's/&amp;/\&/g')
+                [ -n "$MIR" ] || break
+                case "$MIR" in /*) MIR="https://sourceforge.net$MIR";; esac
+                echo "  ↪ зеркало: ${MIR:0:110}"
+                CODE=$(curl -sL --retry 2 --max-time 240 -A "curl/8.5.0" -e "$URL" -o et.zip -w '%{http_code}' "$MIR" || true)
+              done
               SZ=$(wc -c < et.zip 2>/dev/null || echo 0)
               echo "  $URL -> HTTP $CODE, $SZ байт"
               BODY=""; [ "$SZ" -lt 1000 ] && BODY=$(tr -d '\r\n' < et.zip | head -c 120)
+              if [ -z "$BODY" ] && ! zip_ok et.zip; then BODY="html: $(grep -aoiE '.{0,50}(refresh|/download\?use_mirror|downloads\.sourceforge).{0,90}' et.zip | head -2 | tr -d '\r\n' | head -c 260)"; fi
               LOG="$LOG $VER:$CODE/$SZ${BODY:+[$BODY]}"
               if [ "$CODE" = "200" ] && zip_ok et.zip; then ok=1; break 2; fi
             done
