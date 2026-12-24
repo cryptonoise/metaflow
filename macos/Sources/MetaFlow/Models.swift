@@ -47,7 +47,17 @@ final class MediaItem: ObservableObject, Identifiable {
     /// Время изменения файла на диске, которое известно программе
     var diskStamp: Date?
 
-    var isModified: Bool { values != saved || pendingClear }
+    /// Copyright, который программа уже записала в этот файл (nil — берётся общий записанный из настроек)
+    var writtenCopyright: String?
+
+    /// Включённый Copyright, которого в файле ещё нет (добавлен, изменён или очищен в настройках): это изменение метаданных
+    var copyrightPending: Bool {
+        let s = AppSettings.shared
+        guard let now = s.activeCopyright else { return false }   // тумблер выключен — файлы не трогаем
+        return now != (writtenCopyright ?? s.copyrightBase)
+    }
+
+    var isModified: Bool { values != saved || pendingClear || copyrightPending }
 
     init(url: URL) {
         self.url = url

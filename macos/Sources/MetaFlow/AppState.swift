@@ -136,6 +136,13 @@ final class AppState: ObservableObject {
                 Task { @MainActor in self?.refreshVisible() }
             }
             .store(in: &cancellables)
+        // Copyright в настройках: добавление, правка и удаление считаются изменением метаданных всех файлов
+        Publishers.CombineLatest(settings.$copyrightEnabled, settings.$copyrightText)
+            .dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.recount() }
+            }
+            .store(in: &cancellables)
     }
 
     private var undoStack: [UndoBatch] = []
@@ -658,7 +665,14 @@ final class AppState: ObservableObject {
         }
         group.notify(queue: .main) {
             let urls = box.urls
-            Task { @MainActor in AppState.shared.openURLs(urls) }
+            // CSV, брошенный на окно, импортируется как «Импорт из CSV»; папки и файлы открываются как обычно
+            let csvs = urls.filter { $0.pathExtension.lowercased() == "csv" }
+            let rest = urls.filter { $0.pathExtension.lowercased() != "csv" }
+            Task { @MainActor in
+                let state = AppState.shared
+                if !rest.isEmpty { state.openURLs(rest) }
+                for c in csvs { await state.importCSVWhenReady(c, afterOpening: !rest.isEmpty) }
+            }
         }
         return true
     }
@@ -824,6 +838,11 @@ final class AppState: ObservableObject {
             }
         }
         let r = await writeItems(dirty)
+        // всё записано: этот Copyright теперь считается «базовым» и больше не показывается как изменение
+        if r.failed == 0, let c = settings.activeCopyright, dirty.allSatisfy({ $0.writtenCopyright == c }) {
+            settings.copyrightBase = c
+            recount()
+        }
         flash(r.failed == 0 ? settings.t("saved", r.ok) : settings.t("saveFailed", r.failed))
     }
 
@@ -872,6 +891,7 @@ final class AppState: ObservableObject {
                     failed += 1
                 } else {
                     item.saved = job.values
+                    if let c = copyright { item.writtenCopyright = c }
                     item.diskStamp = FileStamp.mtime(item.url)
                     item.pendingClear = false
                     item.saveError = nil

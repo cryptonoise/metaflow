@@ -177,10 +177,31 @@ final class AppSettings: ObservableObject {
             }
             d.set(true, forKey: "viewMovedToToolbar")
         }
+        // Однократно: кнопка «Перезаписать» появляется на панели слева от «Очистить»
+        if !d.bool(forKey: "rewriteOnToolbar") {
+            if !tb.contains(where: { $0.kind == .rewrite }) {
+                let at = tb.firstIndex(where: { $0.kind == .clearMeta }) ?? tb.firstIndex(where: { $0.kind == .flexibleSpace }) ?? tb.count
+                tb.insert(ToolbarEntry(kind: .rewrite, showLabel: true), at: at)
+                Self.saveLayout(tb, key: "toolbarLayout")
+            }
+            d.set(true, forKey: "rewriteOnToolbar")
+        }
         toolbarLayout = tb
         quickLayout = qk
         labelPosition = LabelPosition(rawValue: d.string(forKey: "labelPosition") ?? "") ?? .bottom
         keywordScale = min(1.6, max(0.8, (d.object(forKey: "keywordScale") as? Double) ?? 1.0))
+        // Первый запуск с этой версией: Copyright, уже заданный в настройках, считается записанным (изменением он не показывается)
+        if d.object(forKey: "copyrightBaseInit") == nil {
+            copyrightBase = activeCopyright
+            d.set(true, forKey: "copyrightBaseInit")
+        }
+    }
+
+    /// Copyright, записанный в файлы при последнем полном сохранении (nil — не записывался).
+    /// Любое добавление, изменение или очистка Copyright в настройках считается изменением метаданных всех файлов.
+    var copyrightBase: String? {
+        get { d.bool(forKey: "copyrightBaseSet") ? (d.string(forKey: "copyrightBase") ?? "") : nil }
+        set { d.set(newValue != nil, forKey: "copyrightBaseSet"); d.set(newValue ?? "", forKey: "copyrightBase") }
     }
 
     // MARK: Панели инструментов
@@ -496,6 +517,9 @@ enum Loc {
         "exportCSV": ("Экспорт в CSV", "Export to CSV"),
         "exportCSVTip": ("Экспорт в CSV: метаданные выбранных файлов (или всех показанных)", "Export to CSV: metadata of the selected (or all shown) files"),
         "clearSelected": ("Очистить метаданные выбранных файлов", "Clear metadata of selected files"),
+        "tipRewrite": ("Перезаписать метаданные выбранных файлов (даже если они не менялись)", "Rewrite the metadata of the selected files (even if unchanged)"),
+        "rewrittenMany": ("Перезаписано файлов: %d", "Files rewritten: %d"),
+        "csvNoItems": ("Сначала добавьте файлы или папки, к которым относится CSV", "Add the files or folders the CSV refers to first"),
         "clearConfirmTitle": ("Очистить метаданные для выбранных файлов?", "Clear metadata for the selected files?"),
         "clearConfirmText": ("Файлов: %d. Будут очищены только заголовок, описание, ключевые слова и copyright. Остальные метаданные не затрагиваются. В файлах изменения применятся после нажатия «Сохранить».",
                              "Files: %d. Only title, description, keywords and copyright will be cleared. Other metadata stays untouched. Changes are written to the files when you press Save."),
@@ -698,6 +722,7 @@ enum Loc {
         "tbImportCSV": ("Импорт из CSV", "Import from CSV"),
         "tbExportCSV": ("Экспорт в CSV", "Export to CSV"),
         "tbClearMeta": ("Очистить", "Clear"),
+        "tbRewrite": ("Перезаписать", "Rewrite"),
         "tbUndo": ("Отменить", "Undo"),
         "tbRedo": ("Повторить", "Redo"),
         "tbSave": ("Сохранить", "Save"),

@@ -74,6 +74,27 @@ extension AppState {
         }
     }
 
+    /// Кнопка «Перезаписать» на панели: записывает метаданные всех выбранных файлов, даже если они не менялись
+    func rewriteSelected() {
+        let items = selectedItems
+        guard !items.isEmpty, !isSaving else { return }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        let violations = limitViolations(in: items)
+        if !violations.isEmpty {
+            presentLimitAlert(violations) { [weak self] in self?.rewriteItemsForced(items) }
+            return
+        }
+        rewriteItemsForced(items)
+    }
+
+    private func rewriteItemsForced(_ items: [MediaItem]) {
+        guard !isSaving else { return }
+        Task {
+            let r = await writeItems(items)
+            flash(r.failed == 0 ? settings.t("rewrittenMany", r.ok) : settings.t("saveFailed", r.failed))
+        }
+    }
+
     // MARK: - Очистка метаданных выбранных файлов (применяется при сохранении)
 
     func clearSelectedMetadata() {
@@ -199,10 +220,23 @@ extension AppState {
 
     // MARK: - CSV: импорт
 
+    /// CSV, брошенный на окно вместе с папками: файлы из папок загружаются не сразу, поэтому ждём, пока их число перестанет расти
+    func importCSVWhenReady(_ url: URL, afterOpening: Bool) async {
+        if afterOpening {
+            var last = -1, stable = 0
+            for _ in 0..<60 {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                let n = allLoadedItems.count
+                if n > 0 && n == last { stable += 1; if stable >= 3 { break } } else { stable = 0 }
+                last = n
+            }
+        }
+        importCSV(from: url)
+    }
+
     func importCSV() {
         // Применяется ко всем загруженным файлам из всех открытых папок, а не только к активной
-        let items = allLoadedItems
-        guard !items.isEmpty else { return }
+        guard !allLoadedItems.isEmpty else { return }
 
         let p = NSOpenPanel()
         p.allowedContentTypes = [.commaSeparatedText, .plainText]
@@ -210,6 +244,13 @@ extension AppState {
         p.allowsMultipleSelection = false
         p.prompt = settings.t("choose")
         guard p.runModal() == .OK, let url = p.url else { return }
+        importCSV(from: url)
+    }
+
+    /// Импорт из CSV-файла: общий для кнопки «Импорт из CSV» и перетаскивания CSV на окно
+    func importCSV(from url: URL) {
+        let items = allLoadedItems
+        guard !items.isEmpty else { flash(settings.t("csvNoItems")); return }
 
         let text: String
         do { text = try CSV.readFile(url) } catch {

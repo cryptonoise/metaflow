@@ -16,7 +16,7 @@ enum LabelPosition: String, Codable, CaseIterable {
 
 /// Всё, что можно поставить на панель
 enum ToolbarKind: String, Codable, CaseIterable, Identifiable {
-    case openFolder, findReplace, append, importCSV, exportCSV, clearMeta
+    case openFolder, findReplace, append, importCSV, exportCSV, clearMeta, rewrite
     case undo, redo, save, view, search
     case separator, space, flexibleSpace
 
@@ -36,6 +36,7 @@ enum ToolbarKind: String, Codable, CaseIterable, Identifiable {
         case .importCSV: return "arrow.down.doc"
         case .exportCSV: return "arrow.up.doc"
         case .clearMeta: return "eraser"
+        case .rewrite: return "arrow.clockwise"
         case .undo: return "arrow.uturn.backward"
         case .redo: return "arrow.uturn.forward"
         case .save: return "square.and.arrow.down"   // на панели вместо неё рисуется дискета
@@ -55,6 +56,7 @@ enum ToolbarKind: String, Codable, CaseIterable, Identifiable {
         case .importCSV: return "tbImportCSV"
         case .exportCSV: return "tbExportCSV"
         case .clearMeta: return "tbClearMeta"
+        case .rewrite: return "tbRewrite"
         case .undo: return "tbUndo"
         case .redo: return "tbRedo"
         case .save: return "tbSave"
@@ -74,6 +76,7 @@ enum ToolbarKind: String, Codable, CaseIterable, Identifiable {
         case .importCSV: return "importCSVTip"
         case .exportCSV: return "exportCSVTip"
         case .clearMeta: return "clearSelected"
+        case .rewrite: return "tipRewrite"
         case .undo: return "tipUndo"
         case .redo: return "tipRedo"
         case .save: return "tipSave"
@@ -97,6 +100,7 @@ struct ToolbarEntry: Identifiable, Codable, Equatable {
          ToolbarEntry(kind: .separator),
          ToolbarEntry(kind: .view, showLabel: true),
          ToolbarEntry(kind: .flexibleSpace),
+         ToolbarEntry(kind: .rewrite, showLabel: true),
          ToolbarEntry(kind: .clearMeta, showLabel: true),
          ToolbarEntry(kind: .separator),
          ToolbarEntry(kind: .importCSV, showLabel: true),
@@ -447,6 +451,7 @@ struct ToolbarItemView: View {
         case .importCSV: return state.isSaving || state.allLoadedItems.isEmpty
         case .exportCSV: return state.visibleItems.isEmpty
         case .clearMeta: return state.selectedItems.isEmpty || state.isSaving
+        case .rewrite: return state.selectedItems.isEmpty || state.isSaving
         case .undo: return !state.canUndo
         case .redo: return !state.canRedo
         case .save: return state.dirtyCount == 0 || state.isSaving
@@ -462,6 +467,7 @@ struct ToolbarItemView: View {
         case .importCSV: state.importCSV()
         case .exportCSV: state.exportCSV()
         case .clearMeta: state.clearSelectedMetadata()
+        case .rewrite: state.rewriteSelected()
         case .undo: state.undo()
         case .redo: state.redo()
         case .save: Task { await state.saveAll() }
