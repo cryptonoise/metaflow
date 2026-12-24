@@ -291,3 +291,25 @@ body.nonum .chip { padding-left:.6em; }
 .vplay svg { width:15px; height:15px; fill:currentColor; stroke:none; }
 .vruler { display:block; width:100%; height:30px; cursor:pointer; outline:none; }
 .vruler:focus-visible { outline:1px solid var(--accent); outline-offset:1px; }
+
+/* кнопка «Перезаписать» на карточке (справа в шапке) */
+.chead .rwb { margin-left:auto; width:30px; height:30px; border-radius:50%; border:1.5px solid var(--accent); background:transparent; color:var(--accent); cursor:pointer; display:grid; place-items:center; padding:0; }
+.chead .rwb:hover { background:color-mix(in srgb, var(--accent) 16%, transparent); }
+.chead .rwb svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.chead .err { margin-left:0; }
+.spin { font-family:"Cascadia Mono",Consolas,monospace; white-space:pre; letter-spacing:0; }
+
+/* окно «Все метаданные» */
+.dlg.meta { width:900px; max-width:96vw; }
+.mdwrap { min-width:0; }
+.mdlist { max-height:56vh; overflow:auto; border:1px solid var(--border); border-radius:10px; }
+.mdrow { display:flex; gap:12px; align-items:flex-start; padding:6px 12px; }
+.mdrow.alt { background:color-mix(in srgb, var(--field) 55%, transparent); }
+.mdrow.mdhead { font-weight:600; color:var(--secondary); padding:6px 12px 8px; }
+.mdrow .hq { flex:none; width:20px; height:20px; border-radius:50%; border:1px solid var(--accent); background:transparent; color:var(--accent); font-size:12px; line-height:1; padding:0; cursor:pointer; }
+.mdrow .hq:hover { background:color-mix(in srgb, var(--accent) 16%, transparent); }
+.mdrow .mn { flex:0 0 250px; display:flex; flex-direction:column; min-width:0; word-break:break-word; }
+.mdrow .mn small { color:var(--secondary); font-size:11px; }
+.mdrow .mv { flex:1; min-width:0; white-space:pre-wrap; word-break:break-word; user-select:text; }
+.hpop { position:fixed; z-index:420; width:320px; background:var(--sidebar); border:1px solid var(--border); border-radius:12px; padding:14px; box-shadow:0 14px 40px #0009; }
+.hpop p { margin:6px 0 8px; line-height:1.4; } .hpop hr { border:0; border-top:1px solid var(--border); margin:8px 0; } .hpop small { color:var(--secondary); line-height:1.4; display:block; }

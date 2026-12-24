@@ -94,6 +94,15 @@ Object.assign(TABLE, {
   appendSelected: ["Выбрано файлов: %d", "Selected files: %d"], appendPosition: ["Позиция слов (с 1, пусто — в конец)", "Keyword position (from 1, empty = end)"],
   apply: ["Применить", "Apply"], appendResult: ["Добавлено в файлов: %d", "Appended to files: %d"],
 });
+Object.assign(TABLE, {
+  tbRewrite: ["Перезаписать", "Rewrite"], tipRewrite: ["Перезаписать метаданные выбранных файлов (даже если они не менялись)", "Rewrite the metadata of the selected files (even if unchanged)"],
+  tipRewriteOne: ["Перезаписать метаданные этого файла", "Rewrite this file’s metadata"],
+  showMetadata: ["Показать все метаданные", "Show all metadata"], mdTitle: ["Все метаданные — %s", "All metadata — %s"],
+  mdLoading: ["Чтение метаданных…", "Reading metadata…"], mdEmpty: ["Метаданных не найдено", "No metadata found"], mdField: ["Поле", "Field"], mdParam: ["Значение", "Value"],
+  mdCopyAll: ["Копировать всё", "Copy all"], mdGroupLabel: ["Группа", "Group"],
+  csvNoItems: ["Сначала добавьте файлы или папки, к которым относится CSV", "Add the files or folders the CSV refers to first"],
+  rewritten: ["Перезаписано файлов: %d", "Files rewritten: %d"],
+});
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -181,6 +190,7 @@ const ICONS = {
   trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
   copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+  rewrite: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
   findReplace: '<circle cx="11" cy="11" r="6"/><line x1="20" y1="20" x2="15.5" y2="15.5"/><line x1="3" y1="5" x2="8" y2="5"/><line x1="3" y1="11" x2="5" y2="11"/><line x1="3" y1="17" x2="8" y2="17"/>',
   append: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="14" y2="12"/><line x1="3" y1="18" x2="14" y2="18"/><line x1="19" y1="14" x2="19" y2="21"/><line x1="15.5" y1="17.5" x2="22.5" y2="17.5"/>',
   eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
@@ -248,7 +258,17 @@ const S = {
 const LIMIT_TITLE = () => CFG.limitTitle, LIMIT_DESC = () => CFG.limitDescription, LIMIT_KW = () => CFG.limitKeywords;
 const snap = (it) => ({ title: it.values.title, description: it.values.description, keywords: [...it.values.keywords], pendingClear: it.pendingClear });
 const sameVals = (a, b) => a.title === b.title && a.description === b.description && a.keywords.length === b.keywords.length && a.keywords.every((k, i) => k === b.keywords[i]);
-const isModified = (it) => !sameVals(it.values, it.saved) || it.pendingClear;
+// Copyright: что будет записано в файлы (null — не трогать). Любое добавление, изменение или удаление текста
+// считается изменением метаданных каждого файла: на карточках появляется индикатор, «Сохранить» записывает всё.
+const effCopyright = () => (CFG.copyrightEnabled ? CFG.copyrightText.trim() : null);
+function loadCrBase() {
+  const raw = localStorage.getItem("mf.crBase");
+  if (raw === null) { const e = effCopyright(); localStorage.setItem("mf.crBase", JSON.stringify(e)); return e; }
+  try { return JSON.parse(raw); } catch (_) { return null; }
+}
+const crDirty = (it) => { const e = effCopyright(); return e !== null && e !== (it.cr !== undefined ? it.cr : S.crBase); };
+const isModified = (it) => !sameVals(it.values, it.saved) || it.pendingClear || crDirty(it);
+function copyrightChanged() { S.items.forEach((i) => patchCard(i)); updateBars(); }
 const overLimit = (it) => chars(it.values.title) > LIMIT_TITLE() || chars(it.values.description) > LIMIT_DESC() || it.values.keywords.length > LIMIT_KW();
 
 function cleanKeywords(list) {
@@ -421,10 +441,15 @@ function closeFolder(ref) {
   saveSession(); fullRender();
 }
 async function handlePaths(paths) {
-  const infos = await invoke("path_info", { paths });
-  const dirs = infos.filter((i) => i.is_dir).map((i) => i.path), files = infos.filter((i) => !i.is_dir).map((i) => i.path).filter((p) => /\.(jpe?g|mov|mp4)$/i.test(p));
-  for (const d of dirs) await openPath(d);
-  if (files.length) await openLoose(files);
+  // CSV, брошенный на окно, импортируется как «Импорт из CSV»; папки и файлы открываются как обычно
+  const csvs = paths.filter((p) => /\.csv$/i.test(p)), rest = paths.filter((p) => !/\.csv$/i.test(p));
+  if (rest.length) {
+    const infos = await invoke("path_info", { paths: rest });
+    const dirs = infos.filter((i) => i.is_dir).map((i) => i.path), files = infos.filter((i) => !i.is_dir).map((i) => i.path).filter((p) => /\.(jpe?g|mov|mp4)$/i.test(p));
+    for (const d of dirs) await openPath(d);
+    if (files.length) await openLoose(files);
+  }
+  for (const c of csvs) await importCSVFile(c);
 }
 
 // ───────────────────────── Видимые файлы, выделение ─────────────────────────
@@ -473,28 +498,43 @@ function addKeywords(it, text) {
 }
 
 // ───────────────────────── Сохранение ─────────────────────────
+async function writeItems(list, copyright) {
+  let ok = 0, bad = 0;
+  await withBusy(t("saving", 0, list.length), async (setLabel) => {
+    for (let i = 0; i < list.length; i += 40) {
+      const chunk = list.slice(i, i + 40);
+      setLabel(t("saving", i, list.length)); flash(t("saving", i, list.length));
+      const errors = await execute(chunk.map((it) => ({ id: it.id, path: it.path, args: [...(it.pendingClear ? clearArgs(it.kind) : []), ...writeArgs(it.kind, it.values, copyright)] })));
+      for (const it of chunk) {
+        if (errors.has(it.id)) { it.error = errors.get(it.id); bad++; }
+        else { it.saved = { ...it.values, keywords: [...it.values.keywords] }; it.pendingClear = false; it.error = null; if (copyright !== null) it.cr = copyright; ok++; }
+        patchCard(it);
+      }
+    }
+  });
+  return { ok, bad };
+}
 async function saveAll() {
   const mod = S.items.filter(isModified);
   if (!mod.length) { flash(t("noChanges")); return true; }
   const over = mod.filter(overLimit);
   if (over.length && !(await confirmOver(over))) return false;
-  const copyright = CFG.copyrightEnabled ? CFG.copyrightText.trim() : null;   // включён и пусто — Copyright в файле очищается
-  let ok = 0, bad = 0;
-  await withBusy(t("saving", 0, mod.length), async (setLabel) => {
-    for (let i = 0; i < mod.length; i += 40) {
-      const chunk = mod.slice(i, i + 40);
-      setLabel(t("saving", i, mod.length)); flash(t("saving", i, mod.length));
-      const errors = await execute(chunk.map((it) => ({ id: it.id, path: it.path, args: [...(it.pendingClear ? clearArgs(it.kind) : []), ...writeArgs(it.kind, it.values, copyright)] })));
-      for (const it of chunk) {
-        if (errors.has(it.id)) { it.error = errors.get(it.id); bad++; }
-        else { it.saved = { ...it.values, keywords: [...it.values.keywords] }; it.pendingClear = false; it.error = null; ok++; }
-        patchCard(it);
-      }
-    }
-  });
+  const copyright = effCopyright();   // включён и пусто — Copyright в файле очищается
+  const { ok, bad } = await writeItems(mod, copyright);
+  if (!bad && copyright !== null) { S.crBase = copyright; localStorage.setItem("mf.crBase", JSON.stringify(copyright)); S.items.forEach((i) => { delete i.cr; }); }
   flash(bad ? t("saveFailed", bad) : t("saved", ok)); updateBars();
   return bad === 0;
 }
+// «Перезаписать»: записывает метаданные выбранных файлов, даже если в них ничего не менялось
+async function rewriteItems(items) {
+  if (!items.length) return true;
+  const over = items.filter(overLimit);
+  if (over.length && !(await confirmOver(over))) return false;
+  const { ok, bad } = await writeItems(items, effCopyright());
+  flash(bad ? t("saveFailed", bad) : t("rewritten", ok)); updateBars();
+  return bad === 0;
+}
+const rewriteSelected = () => rewriteItems(selectedItems());
 function confirmOver(items) {
   return new Promise((resolve) => {
     const ul = el("ul", { class: "flist" }, items.map((it) => el("li", {}, el("b", {}, it.name), "  ",
@@ -521,7 +561,7 @@ function modal({ title, body, buttons = [], tabs, tab = 0, cls = "" }) {
   }
   dlg.append(bodyEl);
   const foot = el("div", { class: "foot" });
-  for (const b of buttons) foot.append(el("button", { class: "btn" + (b.primary ? " primary" : "") + (b.danger ? " danger" : "") + (b.soft ? " soft" : ""), onclick: () => { close(); b.fn && b.fn(); } }, b.label));
+  for (const b of buttons) foot.append(el("button", { class: "btn" + (b.primary ? " primary" : "") + (b.danger ? " danger" : "") + (b.soft ? " soft" : ""), onclick: () => { if (!b.keep) close(); b.fn && b.fn(); } }, b.label));
   if (buttons.length) dlg.append(foot);
   ov.append(dlg); ov.addEventListener("mousedown", (e) => { if (e.target === ov && buttons.length <= 1) close(); });
   $("#modals").append(ov);
@@ -537,12 +577,14 @@ function flash(text) { S.flashText = text; const f = $("#quickbar .flash"); if (
 // Большая цветная анимация шрифтом Брайля для действий дольше 2 секунд
 const BRAILLE = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"], BCOLORS = ["#00d7ff", "#00ffff", "#5fffff", "#87ffff", "#afffff", "#d7ffff", "#afffff", "#87ffff", "#5fffff", "#00ffff"];
 let busyDepth = 0;
+// Индикатор обработки: три точки внутри скобок смещаются слева направо по одной позиции, цикл ~1 с
+const slidingDots = (i) => { const pos = i % 4, slots = Array(6).fill(" "); for (let k = 0; k < 3; k++) slots[pos + k] = "•"; return "[" + slots.join(" ") + "]"; };
 async function withBusy(label, fn) {
   const box = $("#busy"); busyDepth++;
   let i = 0, timer = null, iv = null;
   const setLabel = (x) => { $(".label", box).textContent = x; };
   setLabel(label);
-  timer = setTimeout(() => { box.classList.add("on"); iv = setInterval(() => { const s = $(".spin", box); s.textContent = BRAILLE[i % 10]; s.style.color = BCOLORS[i % 10]; i++; }, 80); }, 2000);
+  timer = setTimeout(() => { box.classList.add("on"); const s = $(".spin", box); s.style.color = "var(--accent)"; s.textContent = slidingDots(0); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) iv = setInterval(() => { s.textContent = slidingDots(i++); }, 250); }, 2000);
   try { return await fn(setLabel); }
   finally { clearTimeout(timer); if (iv) clearInterval(iv); if (--busyDepth <= 0) box.classList.remove("on"); }
 }
@@ -583,7 +625,7 @@ function renderTop() {
     tb("append", t("tbAppend"), t("tipAppend"), appendDlg, "app"), sep(),
     tb("eye", t("tbView"), t("tipView"), viewMenu),
     el("span", { class: "grow" }),
-    tb("eraser", t("tbClear"), t("clearSelected"), clearSelectedAsk, "clr"), sep(),
+    tb("rewrite", t("tbRewrite"), t("tipRewrite"), rewriteSelected, "rw"), tb("eraser", t("tbClear"), t("clearSelected"), clearSelectedAsk, "clr"), sep(),
     tb("docDown", t("importCSV"), t("importCSVTip"), importCSV), tb("docUp", t("exportCSV"), t("exportCSVTip"), exportCSV), sep(),
     tb("undo", t("undo"), t("tipUndo"), doUndo, "undo"), tb("redo", t("redo"), t("tipRedo"), doRedo, "redo"), tb("save", t("save"), t("tipSave"), saveAll, "save"));
 }
@@ -636,7 +678,7 @@ function updateBars() {
   if (sa) { sa.checked = vis.length > 0 && vis.every((i) => S.selected.has(i.id)); sa.indeterminate = !sa.checked && vis.some((i) => S.selected.has(i.id)); }
   const sv = $(".tbx.save"); if (sv) sv.classList.toggle("dirty", mod > 0);
   const off = (q, v) => { const b = $(q); if (b) b.disabled = v; };
-  off(".tbx.undo", !S.undo.length); off(".tbx.redo", !S.redo.length); off(".tbx.clr", !sel); off(".tbx.app", !sel);
+  off(".tbx.undo", !S.undo.length); off(".tbx.redo", !S.redo.length); off(".tbx.clr", !sel); off(".tbx.rw", !sel); off(".tbx.app", !sel);
 }
 
 function cardEl(it) {
@@ -648,7 +690,8 @@ function cardEl(it) {
   if (it.kind === "video") { const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true; thumb.append(v, el("span", { class: "play" }, "▶")); }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
   c.append(
-    el("div", { class: "chead" }, el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" })),
+    el("div", { class: "chead" }, el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" }),
+      el("button", { class: "rwb", title: t("tipRewriteOne"), html: icon("rewrite"), onclick: (e) => { e.stopPropagation(); rewriteItems([it]); } })),
     el("div", { class: "cbody" }, thumb, el("div", { class: "fields" },
       fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: sp }),
       fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: sp }),
@@ -706,6 +749,7 @@ function renderList() {
 // ───────────────────────── События списка ─────────────────────────
 function itemOf(node) { const c = node.closest && node.closest(".card"); return c ? S.byId(+c.dataset.id) : null; }
 S.byId = (id) => S.items.find((i) => i.id === id);
+S.crBase = loadCrBase();
 const list = $("#list");
 list.addEventListener("input", (e) => {
   const it = itemOf(e.target); if (!it) return;
@@ -746,6 +790,7 @@ list.addEventListener("contextmenu", (e) => {
   showMenu(e.clientX, e.clientY, [
     { label: t("copyMeta"), fn: () => { S.buffer = snap(it); flash(t("copied")); } },
     ...(S.buffer ? [{ label: t("pasteMeta"), fn: pasteBuffer }] : []), { sep: true },
+    { label: t("showMetadata"), fn: () => showMetadataDlg(it) },
     { label: t("showInExplorer"), fn: () => invoke("reveal", { path: it.path }) },
     { label: t("clearSelected"), fn: clearSelectedAsk }]);
 });
@@ -792,6 +837,45 @@ list.addEventListener("pointerdown", (e) => {
   };
   document.addEventListener("pointermove", move); document.addEventListener("pointerup", up);
 });
+
+// ───────────────────────── Окно «Все метаданные» ─────────────────────────
+function copyText(str) {
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(str).catch(() => {});
+  const ta = el("textarea", { style: "position:fixed;opacity:0" }, str); document.body.append(ta); ta.select(); try { document.execCommand("copy"); } catch (_) {} ta.remove();
+}
+async function readAllMeta(path) {
+  const r = await exif(["-a", "-G1", "-s", "-t", "-u", "-api", "LargeFileSupport=1", norm(path)]);
+  const rows = [];
+  for (const line of r.stdout.split(/\r?\n/)) {
+    const a = line.indexOf("\t"); if (a < 0) continue; const b = line.indexOf("\t", a + 1); if (b < 0) continue;
+    rows.push({ group: line.slice(0, a), name: line.slice(a + 1, b), value: line.slice(b + 1) });
+  }
+  return rows;
+}
+function metaHelp(anchor, r) {
+  $$(".hpop").forEach((x) => x.remove());
+  const pop = el("div", { class: "hpop" }, el("b", {}, r.name), el("p", {}, describeMetaField(r.name, r.group)), el("hr"), el("small", {}, t("mdGroupLabel") + " " + r.group + ": " + describeMetaGroup(r.group)));
+  document.body.append(pop);
+  const b = anchor.getBoundingClientRect();
+  pop.style.left = Math.max(8, Math.min(b.right + 8, innerWidth - pop.offsetWidth - 8)) + "px";
+  pop.style.top = Math.max(8, Math.min(b.top - 8, innerHeight - pop.offsetHeight - 8)) + "px";
+  const away = (e) => { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("mousedown", away, true); } };
+  document.addEventListener("mousedown", away, true);
+}
+async function showMetadataDlg(it) {
+  const holder = el("div", { class: "mdwrap" }, el("div", { class: "hint" }, t("mdLoading")));
+  let rows = [];
+  modal({ title: t("mdTitle", it.name), cls: "meta", body: [holder], buttons: [
+    { label: t("mdCopyAll"), soft: true, keep: true, fn: () => { copyText(rows.map((r) => r.group + ":" + r.name + "\t" + r.value).join("\n")); flash(t("copied")); } },
+    { label: t("close"), primary: true }] });
+  try { rows = await readAllMeta(it.path); } catch (e) { holder.replaceChildren(el("div", { class: "hint" }, String(e))); return; }
+  if (!rows.length) { holder.replaceChildren(el("div", { class: "hint" }, t("mdEmpty"))); return; }
+  const list = el("div", { class: "mdlist" });
+  rows.forEach((r, i) => list.append(el("div", { class: "mdrow" + (i % 2 ? " alt" : "") },
+    el("button", { class: "hq", title: "?", onclick: (e) => metaHelp(e.currentTarget, r) }, "?"),
+    el("span", { class: "mn" }, el("b", {}, r.name), el("small", {}, r.group)), el("span", { class: "mv" }, r.value))));
+  holder.replaceChildren(el("div", { class: "mdrow mdhead" }, el("span", { class: "hq" }), el("span", { class: "mn" }, t("mdField")), el("span", { class: "mv" }, t("mdParam"))), list);
+}
 
 // ───────────────────────── Видеоплеер в карточке (как в macOS) ─────────────────────────
 // Линейка с засечками по секундам, таймкод с кадрами, маркер позиции и линия под курсором.
@@ -930,6 +1014,10 @@ const colIndex = (names, header) => header.findIndex((h) => names.includes(h.tri
 async function importCSV() {
   const p = await dialogApi.open({ multiple: false, filters: [{ name: "CSV", extensions: ["csv", "txt"] }] });
   if (!p) return;
+  await importCSVFile(p);
+}
+async function importCSVFile(p) {
+  if (!S.items.length) return alertBox(t("csvReadError"), t("csvNoItems"));
   let rows; try { const text = await invoke("read_text_auto", { path: p }); rows = CSVX.parse(text, CSVX.detect(text)); } catch (_) { return alertBox(t("csvReadError"), String(_)); }
   if (!rows.length) return alertBox(t("csvReadError"), "");
   const h = rows[0], fi = colIndex(COLS.filename, h), ti = colIndex(COLS.title, h), di = colIndex(COLS.description, h), ki = colIndex(COLS.keywords, h);
@@ -1080,10 +1168,10 @@ function copyrightTab() {
       input.value = input.value.replace(/^\s+/, ""); input.classList.add("bad"); msg.textContent = t("copyrightLeadingSpace");
       clearTimeout(input._t); input._t = setTimeout(() => { input.classList.remove("bad"); msg.textContent = ""; }, 3000);
     }
-    CFG.copyrightText = input.value; saveCfg(); show();
+    CFG.copyrightText = input.value; saveCfg(); show(); copyrightChanged();
   });
   root.append(el("div", { class: "grp" },
-    el("div", { class: "line" }, el("span", {}, t("settingsCopyrightToggle")), el("span", { class: "sp" }), el("label", { class: "tog" }, el("input", { type: "checkbox", checked: CFG.copyrightEnabled, onchange: (e) => { CFG.copyrightEnabled = e.target.checked; saveCfg(); } }))),
+    el("div", { class: "line" }, el("span", {}, t("settingsCopyrightToggle")), el("span", { class: "sp" }), el("label", { class: "tog" }, el("input", { type: "checkbox", checked: CFG.copyrightEnabled, onchange: (e) => { CFG.copyrightEnabled = e.target.checked; saveCfg(); copyrightChanged(); } }))),
     el("div", { class: "line col" }, input, msg, res)));
   show(); return root;
 }
@@ -1129,7 +1217,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.69", ev = "—";
+  let v = "0.70", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
