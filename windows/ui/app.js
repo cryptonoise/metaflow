@@ -103,6 +103,11 @@ Object.assign(TABLE, {
   csvNoItems: ["Сначала добавьте файлы или папки, к которым относится CSV", "Add the files or folders the CSV refers to first"],
   rewritten: ["Перезаписано файлов: %d", "Files rewritten: %d"],
 });
+Object.assign(TABLE, {
+  copyTitle: ["Копировать заголовок", "Copy title"], copyDescription: ["Копировать описание", "Copy description"], copyKeywords: ["Копировать ключевые слова", "Copy keywords"], copyName: ["Копировать имя файла", "Copy file name"],
+  tipLabel: ["Цветная метка файла", "File color label"], removeFromListMenu: ["Убрать из списка", "Remove from list"],
+  removeConfirm: ["В %d файлах есть несохранённые изменения. Убрать их из списка без сохранения?", "%d files have unsaved changes. Remove them from the list without saving?"], removeAction: ["Убрать", "Remove"],
+});
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -147,7 +152,7 @@ function applyTheme() {
 // ───────────────────────── Настройки ─────────────────────────
 const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4,
   thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "",
-  favoritesPinned: false, sidebarCollapsed: false, viewAll: true };
+  favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, viewAll: true };
 let CFG = { ...DEFAULTS };
 try { CFG = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("mf.settings") || "{}") }; } catch (_) {}
 const saveCfg = () => { try { localStorage.setItem("mf.settings", JSON.stringify(CFG)); } catch (_) {} };
@@ -690,13 +695,13 @@ function cardEl(it) {
   if (it.kind === "video") { const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true; thumb.append(v, el("span", { class: "play" }, "▶")); }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
   c.append(
-    el("div", { class: "chead" }, el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" }),
+    el("div", { class: "chead" }, el("button", { class: "lblb", title: t("tipLabel"), onclick: (e) => { e.stopPropagation(); labelPopover(e.currentTarget, it); } }), el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" }),
       el("button", { class: "rwb", title: t("tipRewriteOne"), html: icon("rewrite"), onclick: (e) => { e.stopPropagation(); rewriteItems([it]); } })),
     el("div", { class: "cbody" }, thumb, el("div", { class: "fields" },
       fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: sp }),
       fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: sp }),
       fh("keywords", "ck"), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: sp })))));
-  it.el = c; patchCard(it, true); return c;
+  it.el = c; patchCard(it, true); paintLabel(it); return c;
 }
 function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.max(58, ta.scrollHeight + 2) + "px"; }
 function patchCard(it, force, setFields) {
@@ -787,11 +792,16 @@ list.addEventListener("click", (e) => {
 list.addEventListener("contextmenu", (e) => {
   const it = itemOf(e.target); if (!it) return; e.preventDefault();
   if (!S.selected.has(it.id)) { S.selected = new Set([it.id]); paintSelection(); updateBars(); }
+  const mine = selectedItems();
+  const cp = (txt) => () => { copyText(txt); flash(t("copied")); };
   showMenu(e.clientX, e.clientY, [
     { label: t("copyMeta"), fn: () => { S.buffer = snap(it); flash(t("copied")); } },
     ...(S.buffer ? [{ label: t("pasteMeta"), fn: pasteBuffer }] : []), { sep: true },
+    { label: t("copyTitle"), fn: cp(it.values.title) }, { label: t("copyDescription"), fn: cp(it.values.description) },
+    { label: t("copyKeywords"), fn: cp(it.values.keywords.join(", ")) }, { label: t("copyName"), fn: cp(it.name) }, { sep: true },
     { label: t("showMetadata"), fn: () => showMetadataDlg(it) },
     { label: t("showInExplorer"), fn: () => invoke("reveal", { path: it.path }) },
+    { label: t("removeFromListMenu"), fn: () => removeFromList(mine.length ? mine : [it]) },
     { label: t("clearSelected"), fn: clearSelectedAsk }]);
 });
 function pasteBuffer() {
@@ -945,7 +955,7 @@ async function startPlayer(it) {
   const wake = () => { bar.classList.remove("hide"); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && !dragging) bar.classList.add("hide"); }, 3000); };
   const toggle = () => { if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } else v.pause(); };
   const seekX = (x) => { if (v.duration > 0) v.currentTime = Math.min(v.duration, Math.max(0, (x / cv.clientWidth) * v.duration)); redraw(); };
-  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); dragging = true; cv.focus(); seekX(e.offsetX); });
+  cv.addEventListener("pointerdown", (e) => { capture(cv, e); dragging = true; cv.focus(); seekX(e.offsetX); });
   cv.addEventListener("pointermove", (e) => { hover = e.offsetX; if (dragging) seekX(e.offsetX); else redraw(); wake(); });
   cv.addEventListener("pointerup", () => { dragging = false; });
   cv.addEventListener("pointerleave", () => { if (!dragging) { hover = null; redraw(); } });
@@ -966,6 +976,41 @@ list.addEventListener("click", (e) => {
   if (!it || it.kind !== "video" || e.target.closest(".vbar")) return;
   if (!it.player) startPlayer(it); else { const v = it.player.v; if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } else v.pause(); }
 });
+
+// ───────────────────────── Цветные метки файлов (как в macOS) ─────────────────────────
+const LABEL_COLORS = ["#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#007AFF", "#AF52DE"];
+const labelOf = (path) => { try { return (JSON.parse(localStorage.getItem("mf.labels") || "{}"))[path] || 0; } catch (_) { return 0; } };
+function setLabel(path, v) {
+  let d = {}; try { d = JSON.parse(localStorage.getItem("mf.labels") || "{}"); } catch (_) {}
+  if (v) d[path] = v; else delete d[path]; localStorage.setItem("mf.labels", JSON.stringify(d));
+}
+function paintLabel(it) {
+  const b = it.el && $(".lblb", it.el); if (!b) return; const v = labelOf(it.path);
+  b.style.background = v ? LABEL_COLORS[v - 1] : "transparent"; b.style.borderColor = v ? LABEL_COLORS[v - 1] : "var(--secondary)";
+}
+function labelPopover(anchor, it) {
+  $$(".lpop").forEach((x) => x.remove());
+  const pop = el("div", { class: "lpop" });
+  for (let v = 0; v <= 6; v++) pop.append(el("button", { class: "ldot" + (v === 0 ? " none" : ""), style: v ? `background:${LABEL_COLORS[v - 1]}` : "", title: v ? "" : "—", onclick: () => { setLabel(it.path, v); paintLabel(it); pop.remove(); } }));
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect(); pop.style.left = Math.max(8, Math.min(r.left - 10, innerWidth - pop.offsetWidth - 8)) + "px"; pop.style.top = r.bottom + 6 + "px";
+  const away = (e) => { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener("mousedown", away, true); } };
+  document.addEventListener("mousedown", away, true);
+}
+// «Убрать из списка» (файл остаётся на диске)
+function removeFromList(items) {
+  const go = () => {
+    const ids = new Set(items.map((i) => i.id));
+    for (const i of items) stopPlayer(i);
+    S.items = S.items.filter((i) => !ids.has(i.id));
+    for (const [k, arr] of S.byFolder) S.byFolder.set(k, arr.filter((i) => !ids.has(i.id)));
+    for (const id of ids) S.selected.delete(id);
+    fullRender();
+  };
+  const dirty = items.filter(isModified).length;
+  if (!dirty) return go();
+  modal({ title: t("removeFromListMenu"), body: [el("div", { class: "hint" }, t("removeConfirm", dirty))], buttons: [{ label: t("cancel") }, { label: t("removeAction"), primary: true, danger: true, fn: go }] });
+}
 
 // ───────────────────────── Диалоги выбора ─────────────────────────
 async function pickFolder(fav) {
@@ -1043,11 +1088,33 @@ async function importCSVFile(p) {
   }
   flash(t("csvImported", imported, missing));
 }
+const CSV_DEF_W = [300, 220, 300, 380];
+function csvTable(rows) {
+  const n = rows[0].length;
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem("mf.csvWidths") || "{}"); } catch (_) {}
+  const widths = Array.from({ length: n }, (_, i) => clampN(+saved[i] || CSV_DEF_W[i] || 240, 60, 600));
+  const wrap = el("div", { class: "csvwrap" }), tbl = el("div", { class: "csvtbl" });
+  const apply = () => tbl.style.setProperty("--cols", widths.map((w) => w + "px").join(" "));
+  const head = el("div", { class: "csvrow csvhead" });
+  rows[0].forEach((h, i) => {
+    const rz = el("span", { class: "rz", title: "↔" });
+    rz.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); capture(rz, e);
+      const x0 = e.clientX, w0 = widths[i];
+      const move = (ev) => { widths[i] = clampN(w0 + ev.clientX - x0, 60, 600); apply(); };
+      const up = () => { rz.removeEventListener("pointermove", move); rz.removeEventListener("pointerup", up); localStorage.setItem("mf.csvWidths", JSON.stringify(Object.assign({}, widths))); };
+      rz.addEventListener("pointermove", move); rz.addEventListener("pointerup", up);
+    });
+    head.append(el("span", { class: "csvc" }, h, rz));
+  });
+  tbl.append(head);
+  rows.slice(1, 201).forEach((r, k) => tbl.append(el("div", { class: "csvrow" + (k % 2 ? " alt" : "") }, r.map((x) => el("span", { class: "csvc", title: x }, x)))));
+  apply(); wrap.append(tbl); return wrap;
+}
 function exportCSV() {
   const items = selectedItems().length ? selectedItems() : visibleItems(); if (!items.length) return;
   const rows = [["Filename", "Title", "Description", "Keywords"], ...items.map((it) => [it.name, it.values.title, it.values.description, it.values.keywords.join(", ")])];
-  const tbl = el("table", { class: "pv" }, el("tr", {}, rows[0].map((x) => el("th", {}, x))), rows.slice(1, 201).map((r) => el("tr", {}, r.map((x) => el("td", { title: x }, x)))));
-  modal({ title: `${t("csvPreview")} (${items.length})`, body: [tbl], buttons: [{ label: t("cancel") }, { label: t("export"), primary: true, fn: async () => {
+  modal({ title: `${t("csvPreview")} (${items.length})`, cls: "csv", body: [csvTable(rows)], buttons: [{ label: t("cancel") }, { label: t("export"), primary: true, fn: async () => {
     const first = selectedItems()[0];
     const path = await dialogApi.save({ defaultPath: (first ? first.name.replace(/\.[^.]+$/, "") : "metadata") + ".csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
     if (!path) return;
@@ -1196,7 +1263,7 @@ function openSettings(tab = 0) {
   ] });
 }
 const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
-  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "viewAll"];
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "sidebarWidth", "viewAll"];
 async function exportSettings() {
   const path = await dialogApi.save({ defaultPath: "MetaFlow-settings.json", filters: [{ name: "JSON", extensions: ["json"] }] }); if (!path) return;
   const out = { version: 3 }; for (const k of SETTING_KEYS) out[k] = CFG[k];
@@ -1217,7 +1284,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.71", ev = "—";
+  let v = "0.72", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
@@ -1235,10 +1302,29 @@ document.addEventListener("keydown", (e) => {
   else if (k === "a" && !inField) { e.preventDefault(); S.selected = new Set(visibleItems().map((i) => i.id)); paintSelection(); updateBars(); }
 });
 document.addEventListener("contextmenu", (e) => { if (!e.target.closest("#list,#sidebar")) e.preventDefault(); });
-$("#handle").textContent = "‹ ›";
-$("#handle").title = "";
-function applySidebar() { document.body.classList.toggle("collapsed", !!CFG.sidebarCollapsed); $("#handle").textContent = CFG.sidebarCollapsed ? "›" : "‹ ›"; }
-$("#handle").addEventListener("click", () => { CFG.sidebarCollapsed = !CFG.sidebarCollapsed; saveCfg(); applySidebar(); });
+const clampN = (x, a, b) => Math.min(b, Math.max(a, x));
+const capture = (node, e) => { try { node.setPointerCapture(e.pointerId); } catch (_) {} };
+function applySidebar() {
+  document.documentElement.style.setProperty("--sw", clampN(CFG.sidebarWidth || 250, 180, 480) + "px");
+  document.body.classList.toggle("collapsed", !!CFG.sidebarCollapsed);
+  $("#handle").textContent = CFG.sidebarCollapsed ? "›" : "‹ ›";
+}
+{
+  // Ручка у границы сайдбара: тянуть — менять ширину (180–480 px), двойной клик — свернуть, клик по свёрнутому — развернуть
+  const hnd = $("#handle"); let drag = null;
+  hnd.addEventListener("pointerdown", (e) => { capture(hnd, e); drag = { x: e.clientX, w: CFG.sidebarWidth || 250, moved: false, was: !!CFG.sidebarCollapsed }; });
+  hnd.addEventListener("pointermove", (e) => {
+    if (!drag || drag.was) return; const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 2) drag.moved = true;
+    if (drag.moved) { CFG.sidebarWidth = clampN(drag.w + dx, 180, 480); document.body.classList.add("sbdrag"); applySidebar(); }
+  });
+  hnd.addEventListener("pointerup", () => {
+    if (!drag) return; const d = drag; drag = null; document.body.classList.remove("sbdrag");
+    if (d.was && !d.moved) CFG.sidebarCollapsed = false;
+    saveCfg(); applySidebar();
+  });
+  hnd.addEventListener("dblclick", () => { if (!CFG.sidebarCollapsed) { CFG.sidebarCollapsed = true; saveCfg(); applySidebar(); } });
+}
 
 (async function init() {
   applyTheme(); applySidebar(); renderTop(); fullRender();

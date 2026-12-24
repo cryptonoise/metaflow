@@ -1,6 +1,6 @@
 [package]
 name = "metaflow"
-version = "0.71.0"
+version = "0.72.0"
 description = "MetaFlow: редактор метаданных для микростоков"
 edition = "2021"
 
