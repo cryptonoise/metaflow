@@ -152,7 +152,7 @@ function applyTheme() {
 // ───────────────────────── Настройки ─────────────────────────
 const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4,
   thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "",
-  favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, viewAll: true };
+  favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, editorHeight: 0, viewAll: true };
 let CFG = { ...DEFAULTS };
 try { CFG = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("mf.settings") || "{}") }; } catch (_) {}
 const saveCfg = () => { try { localStorage.setItem("mf.settings", JSON.stringify(CFG)); } catch (_) {} };
@@ -208,6 +208,11 @@ const ICONS = {
   film: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="4" x2="7" y2="20"/><line x1="17" y1="4" x2="17" y2="20"/><line x1="3" y1="9" x2="7" y2="9"/><line x1="3" y1="15" x2="7" y2="15"/><line x1="17" y1="9" x2="21" y2="9"/><line x1="17" y1="15" x2="21" y2="15"/>',
   photo: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
   play: '<polygon points="6 4 20 12 6 20"/>', pause: '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
+  listrect: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="13" y2="17"/>',
+  back: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  chevL: '<polyline points="15 6 9 12 15 18"/>',
   chevR: '<polyline points="9 6 15 12 9 18"/>', chevD: '<polyline points="6 9 12 15 18 9"/>',
   paint: '<path d="M18.4 2.6 14 7l-1.6-1.6a2 2 0 0 0-2.8 0L8 7l9 9 1.6-1.6a2 2 0 0 0 0-2.8L17 10l4.4-4.4a2.1 2.1 0 1 0-3-3z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>',
   copyright: '<circle cx="12" cy="12" r="10"/><path d="M14.8 14.8a4 4 0 1 1 0-5.6"/>',
@@ -683,29 +688,37 @@ function updateBars() {
   if (sa) { sa.checked = vis.length > 0 && vis.every((i) => S.selected.has(i.id)); sa.indeterminate = !sa.checked && vis.some((i) => S.selected.has(i.id)); }
   const sv = $(".tbx.save"); if (sv) sv.classList.toggle("dirty", mod > 0);
   const off = (q, v) => { const b = $(q); if (b) b.disabled = v; };
+  if (typeof refreshEditorBadge === "function") refreshEditorBadge();
   off(".tbx.undo", !S.undo.length); off(".tbx.redo", !S.redo.length); off(".tbx.clr", !sel); off(".tbx.rw", !sel); off(".tbx.app", !sel);
 }
 
 function cardEl(it) {
   const c = el("div", { class: "card", "data-id": it.id });
-  const mini = (ic, tip, cls) => el("button", { class: "mini " + cls, title: tip, html: icon(ic) });
-  const fh = (name, cls) => el("div", { class: "fh" }, el("b", {}, t(name)), el("span", { class: "cnt " + cls, title: t("tipCounter") }), el("span", { class: "pair" }, mini("copy", t("copyField"), "cp"), mini("x", t("clearField"), "cl")));
   const thumb = el("div", { class: "thumb" });
-  const src = convertFileSrc(it.path), sp = String(!!CFG.spellCheck);
+  const src = convertFileSrc(it.path);
   if (it.kind === "video") { const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true; thumb.append(v, el("span", { class: "play" }, "▶")); }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
   c.append(
     el("div", { class: "chead" }, el("button", { class: "lblb", title: t("tipLabel"), onclick: (e) => { e.stopPropagation(); labelPopover(e.currentTarget, it); } }), el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" }),
       el("button", { class: "rwb", title: t("tipRewriteOne"), html: icon("rewrite"), onclick: (e) => { e.stopPropagation(); rewriteItems([it]); } })),
-    el("div", { class: "cbody" }, thumb, el("div", { class: "fields" },
-      fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: sp }),
-      fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: sp }),
-      fh("keywords", "ck"), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: sp })))));
+    el("div", { class: "cbody" }, thumb, buildFields(it)));
   it.el = c; patchCard(it, true); paintLabel(it); return c;
+}
+// Три поля (заголовок, описание, ключевые слова) — одна и та же разметка в карточке и в редакторе
+function buildFields(it) {
+  const sp = String(!!CFG.spellCheck);
+  const mini = (ic, tip, cls) => el("button", { class: "mini " + cls, title: tip, html: icon(ic) });
+  const fh = (name, cls) => el("div", { class: "fh" }, el("b", {}, t(name)), el("span", { class: "cnt " + cls, title: t("tipCounter") }), el("span", { class: "pair" }, mini("copy", t("copyField"), "cp"), mini("x", t("clearField"), "cl")));
+  return el("div", { class: "fields" },
+    fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: sp }),
+    fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: sp }),
+    fh("keywords", "ck"), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: sp })));
 }
 function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.max(58, ta.scrollHeight + 2) + "px"; }
 function patchCard(it, force, setFields) {
-  const c = it.el; if (!c || (!c.isConnected && !force)) return;
+  for (const c of [it.el, it.edEl]) if (c && (c.isConnected || force)) patchOne(it, c, setFields);
+}
+function patchOne(it, c, setFields) {
   const v = it.values, ti = $(".f-title", c), de = $(".f-desc", c);
   if (ti.value !== v.title && (setFields || document.activeElement !== ti)) ti.value = v.title;
   if (de.value !== v.description && (setFields || document.activeElement !== de)) de.value = v.description;
@@ -713,12 +726,12 @@ function patchCard(it, force, setFields) {
   const cnt = (sel, n, lim) => { const e = $(sel, c); e.replaceChildren(el("b", {}, String(n)), " / " + lim); e.classList.toggle("over", n > lim); e.classList.toggle("ok", n <= lim); };
   cnt(".ct", chars(v.title), LIMIT_TITLE()); cnt(".cd", chars(v.description), LIMIT_DESC()); cnt(".ck", v.keywords.length, LIMIT_KW());
   c.classList.toggle("dirty", isModified(it)); c.classList.toggle("sel", S.selected.has(it.id));
-  $(".ttl", c).textContent = v.title;
-  $(".err", c).textContent = it.error || ""; $(".err", c).title = it.error || "";
-  renderChips(it);
+  const ttl = $(".ttl", c); if (ttl) ttl.textContent = v.title;
+  const err = $(".err", c); if (err) { err.textContent = it.error || ""; err.title = it.error || ""; }
+  renderChips(it, c);
 }
-function renderChips(it) {
-  const area = $(".kw", it.el), input = $(".kwin", area);
+function renderChips(it, c = it.el) {
+  const area = $(".kw", c), input = $(".kwin", area);
   $$(".chip", area).forEach((x) => x.remove());
   const rep = CFG.highlightDups ? repeatedStems(it.values.keywords, CFG.limitDuplicates) : new Set();
   it.values.keywords.forEach((k, i) => {
@@ -756,97 +769,107 @@ function itemOf(node) { const c = node.closest && node.closest(".card"); return 
 S.byId = (id) => S.items.find((i) => i.id === id);
 S.crBase = loadCrBase();
 const list = $("#list");
-list.addEventListener("input", (e) => {
-  const it = itemOf(e.target); if (!it) return;
-  if (e.target.classList.contains("f-title")) change([it], (x) => { x.values.title = e.target.value; }, it.id + "t");
-  else if (e.target.classList.contains("f-desc")) change([it], (x) => { x.values.description = e.target.value; }, it.id + "d");
-});
-list.addEventListener("keydown", (e) => {
-  if (!e.target.classList.contains("kwin")) return;
-  const it = itemOf(e.target); if (!it) return;
-  if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addKeywords(it, e.target.value); e.target.value = ""; }
-  else if (e.key === "Backspace" && !e.target.value && it.values.keywords.length) { change([it], (x) => { x.values.keywords = x.values.keywords.slice(0, -1); }); }
-  else if (e.key === "Enter") e.preventDefault();
-});
-list.addEventListener("paste", (e) => {
-  if (!e.target.classList.contains("kwin")) return;
-  const it = itemOf(e.target), text = (e.clipboardData || window.clipboardData).getData("text");
-  if (it && /[,;\n]/.test(text)) { e.preventDefault(); addKeywords(it, text); }
-});
-list.addEventListener("focusout", (e) => { if (e.target.classList.contains("kwin") && e.target.value.trim()) { const it = itemOf(e.target); if (it) { addKeywords(it, e.target.value); e.target.value = ""; } } });
-list.addEventListener("focusin", (e) => { const it = itemOf(e.target); if (it && !S.selected.has(it.id)) { S.selected = new Set([it.id]); S.last = it.id; paintSelection(); updateBars(); } });
-list.addEventListener("click", (e) => {
-  const it = itemOf(e.target); if (!it) return;
-  const x = e.target.closest(".x"), b = e.target.closest(".mini");
-  if (x) { const i = +x.dataset.i; change([it], (m) => { m.values.keywords = m.values.keywords.filter((_, j) => j !== i); }); return; }
-  if (b) {
-    const f = b.closest(".fh") ? (b.closest(".fh").querySelector(".ct") ? "title" : b.closest(".fh").querySelector(".cd") ? "description" : "keywords") : null;
-    if (!f) return;
-    if (b.classList.contains("cp")) { const txt = f === "keywords" ? it.values.keywords.join(", ") : it.values[f]; navigator.clipboard && navigator.clipboard.writeText(txt).then(() => flash(t("copied"))); }
-    else change([it], (m) => { if (f === "keywords") m.values.keywords = []; else m.values[f] = ""; });
-    return;
-  }
-  if (!e.target.closest("input,textarea,.chip")) selectItem(it, e);
-  else if (e.ctrlKey || e.shiftKey) selectItem(it, e);
-});
-list.addEventListener("contextmenu", (e) => {
-  const it = itemOf(e.target); if (!it) return; e.preventDefault();
-  if (!S.selected.has(it.id)) { S.selected = new Set([it.id]); paintSelection(); updateBars(); }
-  const mine = selectedItems();
-  const cp = (txt) => () => { copyText(txt); flash(t("copied")); };
-  showMenu(e.clientX, e.clientY, [
-    { label: t("copyMeta"), fn: () => { S.buffer = snap(it); flash(t("copied")); } },
-    ...(S.buffer ? [{ label: t("pasteMeta"), fn: pasteBuffer }] : []), { sep: true },
-    { label: t("copyTitle"), fn: cp(it.values.title) }, { label: t("copyDescription"), fn: cp(it.values.description) },
-    { label: t("copyKeywords"), fn: cp(it.values.keywords.join(", ")) }, { label: t("copyName"), fn: cp(it.name) }, { sep: true },
-    { label: t("showMetadata"), fn: () => showMetadataDlg(it) },
-    { label: t("showInExplorer"), fn: () => invoke("reveal", { path: it.path }) },
-    { label: t("removeFromListMenu"), fn: () => removeFromList(mine.length ? mine : [it]) },
-    { label: t("clearSelected"), fn: clearSelectedAsk }]);
-});
 function pasteBuffer() {
   const targets = selectedItems(); if (!S.buffer || !targets.length) return;
   const n = change(targets, (x) => { x.values = { title: S.buffer.title, description: S.buffer.description, keywords: [...S.buffer.keywords] }; });
   flash(t("pasted", n));
 }
 
-// Перетаскивание ключевых слов: порядок внутри карточки и копирование в другую карточку
-list.addEventListener("pointerdown", (e) => {
-  const chip = e.target.closest(".chip"); if (!chip || e.target.closest(".x") || e.button !== 0) return;
-  const it = itemOf(chip), idx = +chip.dataset.i, sx = e.clientX, sy = e.clientY;
-  let dragging = false, ghost = null, line = null, drop = null;
-  const move = (ev) => {
-    if (!dragging) {
-      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
-      dragging = true; chip.classList.add("dragging");
-      ghost = el("div", { class: "ghost" }, it.values.keywords[idx]); line = el("div", { class: "insline" }); document.body.append(ghost, line);
+// Обработчики полей: общие для списка карточек и для редактора (повторно привязываются к его корню)
+function bindCardEvents(list) {
+  list.addEventListener("dblclick", (e) => {   // двойной клик по превью фото или шапке карточки открывает редактор
+    const it = itemOf(e.target); if (!it || e.target.closest("input,textarea,.chip,.vbar,button")) return;
+    if (e.target.closest(".chead") || (e.target.closest(".thumb") && it.kind !== "video")) openEditor(it);
+  });
+  list.addEventListener("input", (e) => {
+    const it = itemOf(e.target); if (!it) return;
+    if (e.target.classList.contains("f-title")) change([it], (x) => { x.values.title = e.target.value; }, it.id + "t");
+    else if (e.target.classList.contains("f-desc")) change([it], (x) => { x.values.description = e.target.value; }, it.id + "d");
+  });
+  list.addEventListener("keydown", (e) => {
+    if (!e.target.classList.contains("kwin")) return;
+    const it = itemOf(e.target); if (!it) return;
+    if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addKeywords(it, e.target.value); e.target.value = ""; }
+    else if (e.key === "Backspace" && !e.target.value && it.values.keywords.length) { change([it], (x) => { x.values.keywords = x.values.keywords.slice(0, -1); }); }
+    else if (e.key === "Enter") e.preventDefault();
+  });
+  list.addEventListener("paste", (e) => {
+    if (!e.target.classList.contains("kwin")) return;
+    const it = itemOf(e.target), text = (e.clipboardData || window.clipboardData).getData("text");
+    if (it && /[,;\n]/.test(text)) { e.preventDefault(); addKeywords(it, text); }
+  });
+  list.addEventListener("focusout", (e) => { if (e.target.classList.contains("kwin") && e.target.value.trim()) { const it = itemOf(e.target); if (it) { addKeywords(it, e.target.value); e.target.value = ""; } } });
+  list.addEventListener("focusin", (e) => { const it = itemOf(e.target); if (it && !S.selected.has(it.id)) { S.selected = new Set([it.id]); S.last = it.id; paintSelection(); updateBars(); } });
+  list.addEventListener("click", (e) => {
+    const it = itemOf(e.target); if (!it) return;
+    const x = e.target.closest(".x"), b = e.target.closest(".mini");
+    if (x) { const i = +x.dataset.i; change([it], (m) => { m.values.keywords = m.values.keywords.filter((_, j) => j !== i); }); return; }
+    if (b) {
+      const f = b.closest(".fh") ? (b.closest(".fh").querySelector(".ct") ? "title" : b.closest(".fh").querySelector(".cd") ? "description" : "keywords") : null;
+      if (!f) return;
+      if (b.classList.contains("cp")) { const txt = f === "keywords" ? it.values.keywords.join(", ") : it.values[f]; navigator.clipboard && navigator.clipboard.writeText(txt).then(() => flash(t("copied"))); }
+      else change([it], (m) => { if (f === "keywords") m.values.keywords = []; else m.values[f] = ""; });
+      return;
     }
-    ghost.style.left = ev.clientX + 12 + "px"; ghost.style.top = ev.clientY + 8 + "px";
-    $$(".kw.dropt").forEach((x) => x.classList.remove("dropt"));
-    const under = document.elementFromPoint(ev.clientX, ev.clientY), area = under && under.closest(".kw");
-    if (!area) { line.style.display = "none"; drop = null; return; }
-    area.classList.add("dropt"); line.style.display = "block";
-    const chips = $$(".chip", area); let pos = chips.length;
-    for (let i = 0; i < chips.length; i++) {
-      const r = chips[i].getBoundingClientRect();
-      if (ev.clientY < r.top - 2 || (ev.clientY <= r.bottom + 2 && ev.clientX < r.left + r.width / 2)) { pos = i; break; }
-    }
-    const ref = chips[Math.min(pos, chips.length - 1)];
-    if (ref) { const r = ref.getBoundingClientRect(); line.style.left = (pos < chips.length ? r.left - 4 : r.right + 2) + "px"; line.style.top = r.top + "px"; line.style.height = r.height + "px"; }
-    drop = { area, pos };
-  };
-  const up = () => {
-    document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up);
-    if (!dragging) return;
-    chip.classList.remove("dragging"); ghost.remove(); line.remove(); $$(".kw.dropt").forEach((x) => x.classList.remove("dropt"));
-    if (!drop) return;
-    const target = itemOf(drop.area), word = it.values.keywords[idx];
-    if (target.id === it.id) change([it], (m) => { const a = [...m.values.keywords]; a.splice(idx, 1); a.splice(drop.pos > idx ? drop.pos - 1 : drop.pos, 0, word); m.values.keywords = a; });
-    else if (!target.values.keywords.some((k) => k.toLowerCase() === word.toLowerCase())) change([target], (m) => { const a = [...m.values.keywords]; a.splice(drop.pos, 0, word); m.values.keywords = a; });
-    else flash(t("keywordExists"));
-  };
-  document.addEventListener("pointermove", move); document.addEventListener("pointerup", up);
-});
+    if (!e.target.closest("input,textarea,.chip")) selectItem(it, e);
+    else if (e.ctrlKey || e.shiftKey) selectItem(it, e);
+  });
+  list.addEventListener("contextmenu", (e) => {
+    const it = itemOf(e.target); if (!it) return; e.preventDefault();
+    if (!S.selected.has(it.id)) { S.selected = new Set([it.id]); paintSelection(); updateBars(); }
+    const mine = selectedItems();
+    const cp = (txt) => () => { copyText(txt); flash(t("copied")); };
+    showMenu(e.clientX, e.clientY, [
+      { label: t("ctxEdit"), fn: () => openEditor(it) }, { sep: true },
+      { label: t("copyMeta"), fn: () => { S.buffer = snap(it); flash(t("copied")); } },
+      ...(S.buffer ? [{ label: t("pasteMeta"), fn: pasteBuffer }] : []), { sep: true },
+      { label: t("copyTitle"), fn: cp(it.values.title) }, { label: t("copyDescription"), fn: cp(it.values.description) },
+      { label: t("copyKeywords"), fn: cp(it.values.keywords.join(", ")) }, { label: t("copyName"), fn: cp(it.name) }, { sep: true },
+      { label: t("showMetadata"), fn: () => showMetadataDlg(it) },
+      { label: t("showInExplorer"), fn: () => invoke("reveal", { path: it.path }) },
+      { label: t("removeFromListMenu"), fn: () => removeFromList(mine.length ? mine : [it]) },
+      { label: t("clearSelected"), fn: clearSelectedAsk }]);
+  });
+
+  // Перетаскивание ключевых слов: порядок внутри карточки и копирование в другую карточку
+  list.addEventListener("pointerdown", (e) => {
+    const chip = e.target.closest(".chip"); if (!chip || e.target.closest(".x") || e.button !== 0) return;
+    const it = itemOf(chip), idx = +chip.dataset.i, sx = e.clientX, sy = e.clientY;
+    let dragging = false, ghost = null, line = null, drop = null;
+    const move = (ev) => {
+      if (!dragging) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return;
+        dragging = true; chip.classList.add("dragging");
+        ghost = el("div", { class: "ghost" }, it.values.keywords[idx]); line = el("div", { class: "insline" }); document.body.append(ghost, line);
+      }
+      ghost.style.left = ev.clientX + 12 + "px"; ghost.style.top = ev.clientY + 8 + "px";
+      $$(".kw.dropt").forEach((x) => x.classList.remove("dropt"));
+      const under = document.elementFromPoint(ev.clientX, ev.clientY), area = under && under.closest(".kw");
+      if (!area) { line.style.display = "none"; drop = null; return; }
+      area.classList.add("dropt"); line.style.display = "block";
+      const chips = $$(".chip", area); let pos = chips.length;
+      for (let i = 0; i < chips.length; i++) {
+        const r = chips[i].getBoundingClientRect();
+        if (ev.clientY < r.top - 2 || (ev.clientY <= r.bottom + 2 && ev.clientX < r.left + r.width / 2)) { pos = i; break; }
+      }
+      const ref = chips[Math.min(pos, chips.length - 1)];
+      if (ref) { const r = ref.getBoundingClientRect(); line.style.left = (pos < chips.length ? r.left - 4 : r.right + 2) + "px"; line.style.top = r.top + "px"; line.style.height = r.height + "px"; }
+      drop = { area, pos };
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up);
+      if (!dragging) return;
+      chip.classList.remove("dragging"); ghost.remove(); line.remove(); $$(".kw.dropt").forEach((x) => x.classList.remove("dropt"));
+      if (!drop) return;
+      const target = itemOf(drop.area), word = it.values.keywords[idx];
+      if (target.id === it.id) change([it], (m) => { const a = [...m.values.keywords]; a.splice(idx, 1); a.splice(drop.pos > idx ? drop.pos - 1 : drop.pos, 0, word); m.values.keywords = a; });
+      else if (!target.values.keywords.some((k) => k.toLowerCase() === word.toLowerCase())) change([target], (m) => { const a = [...m.values.keywords]; a.splice(drop.pos, 0, word); m.values.keywords = a; });
+      else flash(t("keywordExists"));
+    };
+    document.addEventListener("pointermove", move); document.addEventListener("pointerup", up);
+  });
+}
+bindCardEvents(list);
 
 // ───────────────────────── Окно «Все метаданные» ─────────────────────────
 function copyText(str) {
@@ -932,19 +955,19 @@ async function frameRateOf(it) {
 let activePlayer = null;
 function stopPlayer(it) {
   if (!it || !it.player) return;
-  const { bar, v } = it.player; try { v.pause(); } catch (_) {} bar.remove();
-  if (it.el) { const th = $(".thumb", it.el); if (th) th.classList.remove("playing"); }
+  const { bar, v, host } = it.player; try { v.pause(); } catch (_) {} bar.remove();
+  if (host) host.classList.remove("playing");
   it.player = null; if (activePlayer === it) activePlayer = null;
 }
-async function startPlayer(it) {
-  const thumb = $(".thumb", it.el), v = thumb && $("video", thumb);
+async function startPlayer(it, host) {
+  const thumb = host || $(".thumb", it.el), v = thumb && $("video", thumb);
   if (!v || it.player) return;
   if (activePlayer && activePlayer !== it) stopPlayer(activePlayer);
   activePlayer = it; thumb.classList.add("playing"); v.muted = false;
   const fps = await frameRateOf(it);
   const play = el("button", { class: "vplay", title: "Space", html: icon("play") }), tcEl = el("span", { class: "vtc" }), cv = el("canvas", { class: "vruler", tabindex: "0" });
   const bar = el("div", { class: "vbar" }, el("div", { class: "vrow" }, play, tcEl), cv);
-  thumb.append(bar); it.player = { bar, v };
+  thumb.append(bar); it.player = { bar, v, host: thumb };
   let hover = null, dragging = false, idle = null;
   const redraw = () => {
     drawRuler(cv, v, fps, hover);
@@ -1263,7 +1286,7 @@ function openSettings(tab = 0) {
   ] });
 }
 const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
-  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "sidebarWidth", "viewAll"];
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "sidebarWidth", "editorHeight", "viewAll"];
 async function exportSettings() {
   const path = await dialogApi.save({ defaultPath: "MetaFlow-settings.json", filters: [{ name: "JSON", extensions: ["json"] }] }); if (!path) return;
   const out = { version: 3 }; for (const k of SETTING_KEYS) out[k] = CFG[k];
@@ -1284,7 +1307,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.72", ev = "—";
+  let v = "0.73", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });

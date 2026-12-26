@@ -338,3 +338,45 @@ body.sbdrag, body.sbdrag * { user-select:none; }
 .lpop .ldot { width:20px; height:20px; border-radius:50%; border:1px solid rgba(128,128,128,.5); padding:0; cursor:pointer; }
 .lpop .ldot.none { background:transparent; border:1.5px solid var(--secondary); }
 .lpop .ldot:hover { transform:scale(1.15); }
+
+/* ───────── Редактор файла на всё окно ───────── */
+#editor { position:fixed; inset:0; z-index:150; display:flex; flex-direction:column; background:var(--window); color:var(--text); }
+.edtop { display:flex; align-items:center; gap:12px; margin:8px 12px 10px; padding:9px 20px; border-radius:14px; background:color-mix(in srgb, var(--window) 62%, transparent); backdrop-filter:blur(16px); border:1px solid color-mix(in srgb, var(--text) 16%, transparent); box-shadow:0 2px 10px #0002; }
+.edtop .grow { flex:1; }
+.edkind svg { width:17px; height:17px; fill:none; stroke:var(--secondary); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.edname { font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+.edcount { color:var(--accent); font-weight:700; font-variant-numeric:tabular-nums; padding:4px 12px; border-radius:99px; background:color-mix(in srgb, var(--accent) 14%, transparent); border:1px solid color-mix(in srgb, var(--accent) 55%, transparent); white-space:nowrap; }
+.ednav { display:inline-flex; align-items:center; border:1px solid var(--border); border-radius:9px; overflow:hidden; background:var(--field); }
+.ednav button { width:38px; height:30px; border:0; background:transparent; color:var(--text); cursor:pointer; display:grid; place-items:center; padding:0; }
+.ednav button:hover { background:color-mix(in srgb, var(--text) 9%, transparent); }
+.ednav svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+.ednav i { width:1px; height:20px; background:var(--border); }
+.edsave { display:inline-flex; align-items:center; gap:8px; }
+.edsave .badge { background:var(--warn); color:#000; font-size:11px; font-weight:700; padding:1px 7px; border-radius:99px; }
+.edback { display:inline-flex; align-items:center; gap:6px; border-color:var(--accent); font-weight:700; }
+.edback svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.edprev { flex:1; min-height:160px; background:var(--card); position:relative; overflow:hidden; display:grid; place-items:center; }
+.edimg { max-width:100%; max-height:100%; object-fit:contain; transform-origin:center; user-select:none; will-change:transform; }
+.edvid { position:relative; width:100%; height:100%; display:grid; place-items:center; cursor:pointer; }
+.edvid video { max-width:100%; max-height:100%; }
+.edvid .play { position:absolute; width:70px; height:70px; border-radius:50%; background:rgba(0,0,0,.5); color:#fff; display:grid; place-items:center; font-size:26px; pointer-events:none; }
+.edvid.playing .play { display:none; }
+.edvid .vbar { padding:26px 16px 8px; }
+.eddiv { height:18px; flex:none; position:relative; cursor:ns-resize; touch-action:none; }
+.eddiv::before { content:""; position:absolute; left:0; right:0; top:50%; height:1px; background:var(--border); }
+.eddiv span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:38px; height:14px; border-radius:4px; background:var(--card); font-size:10px; font-weight:700; text-align:center; line-height:14px; color:var(--secondary); }
+.eddiv:hover span { color:var(--accent); }
+.edbottom { flex:none; background:var(--card); padding:6px 20px 12px; display:flex; gap:12px; min-height:160px; max-height:520px; overflow:hidden; }
+.edstrip { display:flex; flex-direction:column; gap:6px; flex:none; }
+.edstrip button { width:34px; height:34px; border:0; border-radius:8px; background:var(--chip); color:var(--text); cursor:pointer; display:grid; place-items:center; padding:0; }
+.edstrip button.on { background:color-mix(in srgb, var(--accent) 22%, transparent); color:var(--accent); }
+.edstrip svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.edcontent { flex:1; min-width:0; overflow:auto; }
+.edcard { background:transparent; border:0; box-shadow:none; margin:0; padding:0; }
+.edcard .fields { padding:0; }
+.edmeta { background:color-mix(in srgb, var(--field) 35%, transparent); border-radius:10px; display:flex; flex-direction:column; height:100%; min-height:200px; --nw:260px; }
+.edmeta .mdrow .mn { flex:0 0 var(--nw); position:relative; }
+.edmeta .mrz { position:absolute; right:-8px; top:0; bottom:0; width:9px; cursor:col-resize; }
+.edmeta .mrz::after { content:""; position:absolute; left:4px; top:2px; bottom:2px; width:1px; background:var(--border); }
+.edmeta .mrz:hover::after { background:var(--accent); width:2px; }
+.edmbody { flex:1; overflow:auto; }
