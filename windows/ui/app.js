@@ -152,15 +152,15 @@ const THEMES = [
 // Цвета подсветки: пусто — цвет текущей темы (всегда из готовой палитры), иначе выбор пользователя
 const KW_PRESETS = ["#F8D5C0", "#F4C4BE", "#F7E3A8", "#F2C84B", "#BFE36A", "#B8E0C8", "#C9E0F5", "#DCD3F2", "#C9A8F0", "#F5B26B", "#F29B9B", "#E5484D"];
 const KW_DEF = {
-  dark: { Top10: "#F5B26B", Dup: "#C9A8F0" }, light: { Top10: "#F2C84B", Dup: "#C9A8F0" }, mint: { Top10: "#F8D5C0", Dup: "#C9A8F0" },
-  forest: { Top10: "#F2C84B", Dup: "#C9A8F0" }, sunset: { Top10: "#F7E3A8", Dup: "#C9E0F5" }, sand: { Top10: "#B8E0C8", Dup: "#C9A8F0" },
+  dark: { Top10: "#F5B26B", Dup: "#C9A8F0", Spell: "#E5484D" }, light: { Top10: "#F2C84B", Dup: "#C9A8F0", Spell: "#E5484D" }, mint: { Top10: "#F8D5C0", Dup: "#C9A8F0", Spell: "#E5484D" },
+  forest: { Top10: "#F2C84B", Dup: "#C9A8F0", Spell: "#F29B9B" }, sunset: { Top10: "#F7E3A8", Dup: "#C9E0F5", Spell: "#F29B9B" }, sand: { Top10: "#B8E0C8", Dup: "#C9A8F0", Spell: "#E5484D" },
 };
 const kwDefault = (kind) => (KW_DEF[CFG.theme] || KW_DEF.dark)[kind];
 const kwColor = (kind) => CFG["color" + kind] || kwDefault(kind);
 function applyPrefs() {
   const th = THEMES.find((x) => x.id === CFG.theme) || THEMES[0], r = document.documentElement.style;
   r.setProperty("--thumb", CFG.thumbSize + "px"); r.setProperty("--kws", String(CFG.keywordScale));
-  r.setProperty("--c-top10", kwColor("Top10")); r.setProperty("--c-dup", kwColor("Dup"));
+  r.setProperty("--c-top10", kwColor("Top10")); r.setProperty("--c-dup", kwColor("Dup")); r.setProperty("--c-spell", kwColor("Spell"));
   r.setProperty("--top-a", th.dark ? "50%" : "100%"); r.setProperty("--dup-a", th.dark ? "60%" : "90%");
   document.body.classList.toggle("nonum", !CFG.showKeywordNumbers); document.body.classList.toggle("dark", !!th.dark);
 }
@@ -177,7 +177,7 @@ function applyTheme() {
 
 // ───────────────────────── Настройки ─────────────────────────
 const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4,
-  thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "",
+  thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "", colorSpell: "",
   favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, editorHeight: 0, cardMenuItems: "edit,sep,copyAll,pasteAll,sep,group,sep,labels,sep,meta,finder,remove", cardMenuTiles: "title,description,keywords,name", toolbarLayout: null, quickLayout: null, labelPosition: "bottom", viewAll: true };
 let CFG = { ...DEFAULTS };
 try { CFG = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("mf.settings") || "{}") }; } catch (_) {}
@@ -828,7 +828,10 @@ function renderChips(it, c = it.el) {
   const rep = CFG.highlightDups ? repeatedStems(it.values.keywords, CFG.limitDuplicates) : new Set();
   it.values.keywords.forEach((k, i) => {
     const w = el("span", { class: "w" });
-    for (const tk of dtokens(k)) { if (rep.size && tk.word && isRepeated(tk.text, rep)) w.append(el("mark", {}, tk.text)); else w.append(tk.text); }
+    for (const tk of dtokens(k)) {
+      const dup = rep.size && tk.word && isRepeated(tk.text, rep), miss = tk.word && typeof MFSpell !== "undefined" && MFSpell.bad(tk.text);
+      if (dup || miss) w.append(el(dup ? "mark" : "span", { class: miss ? "miss" : "" }, tk.text)); else w.append(tk.text);
+    }
     area.insertBefore(el("span", { class: "chip" + (CFG.highlightTop10 && i < 10 ? " top" : ""), "data-i": i },
       el("span", { class: "num" }, String(i + 1)), w, el("button", { class: "x", title: t("tipRemoveKeyword"), "data-i": i }, "×")), input);
   });
@@ -1299,8 +1302,8 @@ function appendDlg() {
 function refreshPrefs(kind) {
   applyPrefs();
   $$(".csw").forEach((b) => { b.style.background = kwColor(b.dataset.kind); });
-  if (kind === "spell") $$(".fld,.kwin").forEach((x) => { x.spellcheck = !!CFG.spellCheck; });
-  if (kind === "kw" || kind === "all") S.items.forEach((i) => patchCard(i));
+  if (kind === "spell") { $$(".fld,.kwin").forEach((x) => { x.spellcheck = !!CFG.spellCheck; }); if (CFG.spellCheck && typeof MFSpell !== "undefined") MFSpell.load(); }
+  if (kind === "kw" || kind === "all" || kind === "spell") S.items.forEach((i) => patchCard(i));
 }
 // Цвет: готовая палитра, цветовой круг (оттенок и насыщенность), ползунок яркости, шестнадцатеричный код
 function hsv2hex(h, s, v) {
@@ -1385,7 +1388,7 @@ function appearanceTab(rebuild) {
   root.append(el("div", { class: "grp" },
     tog(t("kwNumbers"), "showKeywordNumbers", "kw"),
     tog(t("kwTop10"), "highlightTop10", "kw", "Top10"),
-    tog(t("spellCheck"), "spellCheck", "spell"),
+    tog(t("spellCheck"), "spellCheck", "spell", "Spell"),
     tog(t("kwDups"), "highlightDups", "kw", "Dup")));
   return root;
 }
@@ -1433,7 +1436,7 @@ function openSettings(tab = 0) {
 // Файл настроек общий с версией для macOS (одинаковые имена ключей, версия 3): настройки можно переносить между системами.
 // Привязанное к системе (пути избранного, размер окна, пресеты ключевых слов, цвет орфографии) переносится только там, где имеет смысл.
 const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
-  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "labelPosition", "viewAll"];
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "colorSpell", "favoritesPinned", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "labelPosition", "viewAll"];
 const uuid4 = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === "x" ? r : (r & 3) | 8).toString(16); })).toUpperCase();
 const isWinPath = (p) => typeof p === "string" && /^([A-Za-z]:[\\/]|\\\\)/.test(p);
 function readLs(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { return null; } }
@@ -1456,7 +1459,7 @@ async function importSettings() {
     for (const k of SETTING_KEYS) {
       if (s[k] == null || typeof s[k] !== typeof DEFAULTS[k]) continue;
       if (k === "theme" && !THEMES.some((x) => x.id === s[k])) continue;
-      if ((k === "colorTop10" || k === "colorDup") && s[k] && !/^#[0-9A-Fa-f]{6}$/.test(s[k])) continue;
+      if ((k === "colorTop10" || k === "colorDup" || k === "colorSpell") && s[k] && !/^#[0-9A-Fa-f]{6}$/.test(s[k])) continue;
       if (k === "labelPosition" && !["left", "right", "bottom"].includes(s[k])) continue;
       if (k === "cardMenuItems" || k === "cardMenuTiles") { CFG[k] = sanitizeMenuList(s[k], k === "cardMenuItems" ? MENU_ITEMS : MENU_TILES); continue; }
       if (k === "thumbSize") { CFG[k] = clampN(s[k], 100, 320); continue; }
@@ -1480,7 +1483,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.78", ev = "—";
+  let v = "0.79", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });

@@ -461,3 +461,6 @@ body.tbedit #topbar [data-eid] * { pointer-events:none; }
 .thumb.unsupported .play { display:none; }
 .edvid .unsup.big { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:420px; padding:14px 18px; border-radius:12px; font-size:13px; line-height:1.45; text-align:center; color:#fff; background:rgba(0,0,0,.68); }
 .edvid.unsupported .play { display:none; }
+
+/* орфография в ключевых словах: волнистое подчёркивание выбранного цвета */
+.chip .miss { text-decoration:underline wavy var(--c-spell); text-decoration-thickness:1.5px; text-underline-offset:3px; text-decoration-skip-ink:none; }
