@@ -128,6 +128,7 @@ Object.assign(TABLE, {
   menuDropHere: ["Перетащите кнопку сюда", "Drop a button here"],
   trayHint: ["Перетащите пункт из лотка в меню. Чтобы убрать пункт, перетащите его обратно сюда", "Drag an item from the tray into the menu. Drag it back here to remove it"],
 });
+Object.assign(TABLE, { tipSelectCard: ["Выбрать файл (для «Перезаписать», «Очистить», «Добавить в конец»)", "Select file (for Rewrite, Clear, Append)"] });
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -504,7 +505,7 @@ function selectItem(it, ev) {
   else S.selected = new Set([it.id]);
   S.last = it.id; paintSelection(); updateBars();
 }
-function paintSelection() { $$(".card").forEach((c) => c.classList.toggle("sel", S.selected.has(+c.dataset.id))); }
+function paintSelection() { $$(".card").forEach((c) => { const on = S.selected.has(+c.dataset.id); c.classList.toggle("sel", on); const b = $(".csel", c); if (b) b.checked = on; }); }
 
 // ───────────────────────── Изменения, отмена и повтор ─────────────────────────
 function change(items, mutate, coalesce) {
@@ -768,7 +769,9 @@ function cardEl(it) {
   if (it.kind === "video") { const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true; thumb.append(v, el("span", { class: "play" }, "▶")); }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
   c.append(
-    el("div", { class: "chead" }, el("button", { class: "lblb", title: t("tipLabel"), onclick: (e) => { e.stopPropagation(); labelPopover(e.currentTarget, it); } }), el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" }),
+    el("div", { class: "chead" },
+      el("input", { type: "checkbox", class: "csel", title: t("tipSelectCard"), onclick: (e) => e.stopPropagation(), onchange: (e) => { e.target.checked ? S.selected.add(it.id) : S.selected.delete(it.id); paintSelection(); updateBars(); } }),
+      el("button", { class: "lblb", title: t("tipLabel"), onclick: (e) => { e.stopPropagation(); labelPopover(e.currentTarget, it); } }), el("span", { class: "kind", html: icon(it.kind === "video" ? "film" : "photo") }), el("span", { class: "fname" }, it.name), el("span", { class: "ttl" }), el("span", { class: "mod", title: "●" }, "●"), el("span", { class: "err" }),
       el("button", { class: "rwb", title: t("tipRewriteOne"), html: icon("rewrite"), onclick: (e) => { e.stopPropagation(); rewriteItems([it]); } })),
     el("div", { class: "cbody" }, thumb, buildFields(it)));
   it.el = c; patchCard(it, true); paintLabel(it); return c;
@@ -794,7 +797,7 @@ function patchOne(it, c, setFields) {
   fit(de);
   const cnt = (sel, n, lim) => { const e = $(sel, c); e.replaceChildren(el("b", {}, String(n)), " / " + lim); e.classList.toggle("over", n > lim); e.classList.toggle("ok", n <= lim); };
   cnt(".ct", chars(v.title), LIMIT_TITLE()); cnt(".cd", chars(v.description), LIMIT_DESC()); cnt(".ck", v.keywords.length, LIMIT_KW());
-  c.classList.toggle("dirty", isModified(it)); c.classList.toggle("sel", S.selected.has(it.id));
+  c.classList.toggle("dirty", isModified(it)); c.classList.toggle("sel", S.selected.has(it.id)); const cs = $(".csel", c); if (cs) cs.checked = S.selected.has(it.id);
   const ttl = $(".ttl", c); if (ttl) ttl.textContent = v.title;
   const err = $(".err", c); if (err) { err.textContent = it.error || ""; err.title = it.error || ""; }
   renderChips(it, c);
@@ -1371,11 +1374,22 @@ function openSettings(tab = 0) {
     { label: t("tabMenu"), icon: "listrect", render: () => menuTab() },
   ] });
 }
+// Файл настроек общий с версией для macOS (одинаковые имена ключей, версия 3): настройки можно переносить между системами.
+// Привязанное к системе (пути избранного, размер окна, пресеты ключевых слов, цвет орфографии) переносится только там, где имеет смысл.
 const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
-  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "toolbarLayout", "quickLayout", "labelPosition", "viewAll"];
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "labelPosition", "viewAll"];
+const uuid4 = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === "x" ? r : (r & 3) | 8).toString(16); })).toUpperCase();
+const isWinPath = (p) => typeof p === "string" && /^([A-Za-z]:[\\/]|\\\\)/.test(p);
+function readLs(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { return null; } }
 async function exportSettings() {
   const path = await dialogApi.save({ defaultPath: "MetaFlow-settings.json", filters: [{ name: "JSON", extensions: ["json"] }] }); if (!path) return;
   const out = { version: 3 }; for (const k of SETTING_KEYS) out[k] = CFG[k];
+  const lay = (bar) => getLayout(bar).map((x) => ({ id: uuid4(), kind: x.kind, showLabel: !!x.label }));
+  out.toolbarLayout = lay("toolbar"); out.quickLayout = lay("quick");
+  out.sidebarHidden = !!CFG.sidebarCollapsed; out.favorites = [...S.favs];
+  out.windowWidth = window.innerWidth; out.windowHeight = window.innerHeight;
+  const nw = +localStorage.getItem("mf.metaNameW"); if (nw > 0) out.metaTableNameWidth = nw;
+  const cw = readLs("mf.csvWidths"); if (cw && Object.keys(cw).length) out.csvColumnWidths = Object.keys(cw).sort().map((i) => i + ":" + Math.round(cw[i])).join(",");
   await invoke("write_text", { path, content: JSON.stringify(out, null, 2) });
   flash(t("settingsExported"));
 }
@@ -1389,14 +1403,28 @@ async function importSettings() {
       if ((k === "colorTop10" || k === "colorDup") && s[k] && !/^#[0-9A-Fa-f]{6}$/.test(s[k])) continue;
       if (k === "labelPosition" && !["left", "right", "bottom"].includes(s[k])) continue;
       if (k === "cardMenuItems" || k === "cardMenuTiles") { CFG[k] = sanitizeMenuList(s[k], k === "cardMenuItems" ? MENU_ITEMS : MENU_TILES); continue; }
-      if (k === "toolbarLayout" || k === "quickLayout") { CFG[k] = sanitizeLayout(s[k]); continue; }
+      if (k === "thumbSize") { CFG[k] = clampN(s[k], 100, 320); continue; }
+      if (k === "keywordScale") { CFG[k] = clampN(s[k], 0.8, 1.6); continue; }
+      if (k === "sidebarWidth") { CFG[k] = clampN(s[k], 180, 480); continue; }
+      if (/^limit/.test(k)) { CFG[k] = Math.max(1, Math.round(s[k])); continue; }
       CFG[k] = k === "copyrightText" ? s[k].replace(/^\s+/, "") : s[k];
     }
-    saveCfg(); applyTheme(); applySidebar(); renderTop(); fullRender(); S.items.forEach((i) => patchCard(i)); flash(t("settingsImported"));
+    for (const bar of ["toolbar", "quick"]) {   // раскладки панелей: и «label» (этот файл), и «showLabel» (macOS)
+      const a = s[bar + "Layout"]; if (!Array.isArray(a)) continue;
+      CFG[bar + "Layout"] = sanitizeLayout(a.map((x) => (x ? { ...x, label: x.showLabel ?? x.label } : x)));
+    }
+    if (typeof s.sidebarHidden === "boolean") CFG.sidebarCollapsed = s.sidebarHidden;
+    if (Array.isArray(s.favorites)) { const add = s.favorites.filter(isWinPath).filter((f) => !S.favs.some((x) => key(x) === key(f))); if (add.length) { S.favs = [...S.favs, ...add]; saveSession(); } }
+    if (typeof s.metaTableNameWidth === "number") localStorage.setItem("mf.metaNameW", String(Math.round(clampN(s.metaTableNameWidth, 70, 520))));
+    if (typeof s.csvColumnWidths === "string") {
+      const o = {}; for (const part of s.csvColumnWidths.split(",")) { const [i, w] = part.split(":").map(Number); if (Number.isInteger(i) && i >= 0 && i < 20 && w > 0) o[i] = clampN(w, 60, 600); }
+      localStorage.setItem("mf.csvWidths", JSON.stringify(o));
+    }
+    saveCfg(); applyTheme(); applySidebar(); renderTop(); renderQuickbar(); renderSidebar(); fullRender(); S.items.forEach((i) => patchCard(i)); flash(t("settingsImported"));
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.74", ev = "—";
+  let v = "0.75", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });

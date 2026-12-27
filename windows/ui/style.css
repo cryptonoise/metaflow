@@ -436,3 +436,6 @@ body.tbedit #topbar [data-eid] * { pointer-events:none; }
 .cmtray { width:100%; padding:10px; border-radius:10px; background:var(--field); border:1px dashed var(--border); }
 .cmtray.cmtarget { background:color-mix(in srgb, var(--accent) 14%, transparent); border:1px solid var(--accent); }
 .cmchips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+
+/* галочка выбора файла в шапке карточки */
+.chead .csel { width:16px; height:16px; margin:0 2px 0 0; accent-color:var(--accent); cursor:pointer; flex:none; }
