@@ -108,6 +108,26 @@ Object.assign(TABLE, {
   tipLabel: ["Цветная метка файла", "File color label"], removeFromListMenu: ["Убрать из списка", "Remove from list"],
   removeConfirm: ["В %d файлах есть несохранённые изменения. Убрать их из списка без сохранения?", "%d files have unsaved changes. Remove them from the list without saving?"], removeAction: ["Убрать", "Remove"],
 });
+Object.assign(TABLE, {
+  toolbarEditorTitle: ["Настройка панелей", "Customize Toolbars"],
+  tbEditorHint: ["Перетащите кнопки на панель инструментов или панель быстрого доступа (над списком). Чтобы убрать кнопку, перетащите её обратно в эту область.", "Drag buttons onto the toolbar or the quick bar above the list. To remove a button, drag it back into this area."],
+  tbLabelPosition: ["Подпись кнопок:", "Button labels:"], labelLeft: ["Слева", "Left"], labelRight: ["Справа", "Right"], labelBottom: ["Снизу", "Below"],
+  labelsShowAll: ["Показать подписи", "Show Labels"], labelsHideAll: ["Скрыть подписи", "Hide Labels"], tbReset: ["По умолчанию", "Restore Defaults"], done: ["Готово", "Done"],
+  tbSeparator: ["Разделитель", "Separator"], tbSpace: ["Интервал", "Space"], tbFlexible: ["Гибкий интервал", "Flexible Space"], tbSearch: ["Строка поиска", "Search Field"],
+  customize: ["Настроить…", "Customize…"], showLabel: ["Показать подпись", "Show Label"], hideLabel: ["Скрыть подпись", "Hide Label"], removeFromBar: ["Убрать с панели", "Remove from Bar"],
+});
+Object.assign(TABLE, {
+  tabMenu: ["Контекстное меню", "Context Menu"],
+  ctxCopy: ["Копировать все поля", "Copy All Fields"],
+  ctxPaste: ["Вставить все поля", "Paste All Fields"],
+  copyGroup: ["Копировать", "Copy"],
+  labelsMenuName: ["Метки", "Labels"],
+  separatorName: ["— разделитель —", "— separator —"],
+  fileName: ["Имя файла", "File Name"],
+  menuDragHint: ["Перетаскивайте пункты меню, чтобы поменять их позиции", "Drag menu items to reorder them"],
+  menuDropHere: ["Перетащите кнопку сюда", "Drop a button here"],
+  trayHint: ["Перетащите пункт из лотка в меню. Чтобы убрать пункт, перетащите его обратно сюда", "Drag an item from the tray into the menu. Drag it back here to remove it"],
+});
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -152,7 +172,7 @@ function applyTheme() {
 // ───────────────────────── Настройки ─────────────────────────
 const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4,
   thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "",
-  favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, editorHeight: 0, viewAll: true };
+  favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, editorHeight: 0, cardMenuItems: "edit,sep,copyAll,pasteAll,sep,group,sep,labels,sep,meta,finder,remove", cardMenuTiles: "title,description,keywords,name", toolbarLayout: null, quickLayout: null, labelPosition: "bottom", viewAll: true };
 let CFG = { ...DEFAULTS };
 try { CFG = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("mf.settings") || "{}") }; } catch (_) {}
 const saveCfg = () => { try { localStorage.setItem("mf.settings", JSON.stringify(CFG)); } catch (_) {} };
@@ -212,6 +232,10 @@ const ICONS = {
   info: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>',
   listrect: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="7" y1="9" x2="17" y2="9"/><line x1="7" y1="13" x2="17" y2="13"/><line x1="7" y1="17" x2="13" y2="17"/>',
   back: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  textT: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+  alignleft: '<line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/>',
+  tag: '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+  doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><polyline points="14 3 14 8 19 8"/>',
   chevL: '<polyline points="15 6 9 12 15 18"/>',
   chevR: '<polyline points="9 6 15 12 9 18"/>', chevD: '<polyline points="6 9 12 15 18 9"/>',
   paint: '<path d="M18.4 2.6 14 7l-1.6-1.6a2 2 0 0 0-2.8 0L8 7l9 9 1.6-1.6a2 2 0 0 0 0-2.8L17 10l4.4-4.4a2.1 2.1 0 1 0-3-3z"/><path d="M9 8c-2 3-4 3.5-7 4l8 10c2-1 6-5 6-7"/>',
@@ -600,7 +624,18 @@ async function withBusy(label, fn) {
 }
 function showMenu(x, y, items) {
   const m = $("#ctx"); m.replaceChildren();
-  for (const it of items) { if (it.sep) { m.append(el("hr", { style: "border:0;border-top:1px solid var(--border);margin:4px 0" })); continue; } m.append(el("div", { onclick: () => { hideMenu(); it.fn(); } }, el("span", {}, it.label), it.kbd ? el("span", { class: "kbd" }, it.kbd) : null)); }
+  for (const it of items) {
+    if (it.sep) { m.append(el("hr", { style: "border:0;border-top:1px solid var(--border);margin:4px 0" })); continue; }
+    if (it.tiles) {   // группа плиток «Копировать»: иконка и подпись по центру
+      m.append(el("div", { class: "mcap" }, it.caption || ""), el("div", { class: "mtiles" }, it.tiles.map((tl) => el("div", { class: "mtile", onclick: () => { hideMenu(); tl.fn(); } }, el("span", { class: "gl", html: icon(tl.icon) }), el("span", {}, tl.label)))));
+      continue;
+    }
+    if (it.dots) {    // ряд цветных меток
+      m.append(el("div", { class: "mdots" }, [0, 1, 2, 3, 4, 5, 6].map((v) => el("button", { class: "ldot" + (v === 0 ? " none" : "") + (v === it.current ? " cur" : ""), style: v ? `background:${LABEL_COLORS[v - 1]}` : "", onclick: () => { hideMenu(); it.pick(v); } }))));
+      continue;
+    }
+    m.append(el("div", { class: it.disabled ? "dis" : "", onclick: () => { if (it.disabled) return; hideMenu(); it.fn(); } }, el("span", {}, it.label), it.kbd ? el("span", { class: "kbd" }, it.kbd) : null));
+  }
   m.style.display = "block";
   const w = m.offsetWidth, h = m.offsetHeight;
   m.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + "px"; m.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + "px";
@@ -616,28 +651,60 @@ function appMenu(e) {
     { label: t("addFavorite"), kbd: "Ctrl+Shift+O", fn: () => pickFolder(true) }, { sep: true },
     { label: t("menuSave"), kbd: "Ctrl+S", fn: saveAll }, { label: t("undo"), kbd: "Ctrl+Z", fn: doUndo }, { label: t("redo"), kbd: "Ctrl+Shift+Z", fn: doRedo }, { sep: true },
     { label: t("importSettings"), fn: importSettings }, { label: t("exportSettings"), fn: exportSettings }, { sep: true },
-    { label: t("menuSettings"), kbd: "Ctrl+,", fn: () => openSettings() }, { label: t("aboutApp"), fn: about }]);
+    { label: t("toolbarEditorTitle") + "…", fn: () => openToolbarEditor() }, { label: t("menuSettings"), kbd: "Ctrl+,", fn: () => openSettings() }, { label: t("aboutApp"), fn: about }]);
 }
 function setView(all) { CFG.viewAll = all; if (!all && !S.selFolder && S.order.length) S.selFolder = S.order[0]; saveCfg(); fullRender(); }
 function viewMenu(e) {
   const r = e.currentTarget.getBoundingClientRect();
   showMenu(r.left, r.bottom + 4, [{ label: (CFG.viewAll ? "✓  " : "     ") + t("viewAll"), fn: () => setView(true) }, { label: (CFG.viewAll ? "     " : "✓  ") + t("viewNested"), fn: () => setView(false) }]);
 }
-// Панель как в macOS: иконка и подпись снизу; подписи и порядок — по умолчанию
+// ───────── Панели (как в macOS): набор и порядок кнопок настраиваются, см. toolbar.js ─────────
+const TB_KINDS = {
+  openFolder: { icon: "folder", title: "tbOpen", tip: "tipOpen", run: () => pickFolder(false) },
+  findReplace: { icon: "findReplace", title: "tbFindReplace", tip: "tipFindReplace", run: () => findReplaceDlg() },
+  append: { icon: "append", title: "tbAppend", tip: "tipAppend", run: () => appendDlg(), cls: "app" },
+  importCSV: { icon: "docDown", title: "importCSV", tip: "importCSVTip", run: () => importCSV() },
+  exportCSV: { icon: "docUp", title: "exportCSV", tip: "exportCSVTip", run: () => exportCSV() },
+  clearMeta: { icon: "eraser", title: "tbClear", tip: "clearSelected", run: () => clearSelectedAsk(), cls: "clr" },
+  rewrite: { icon: "rewrite", title: "tbRewrite", tip: "tipRewrite", run: () => rewriteSelected(), cls: "rw" },
+  undo: { icon: "undo", title: "undo", tip: "tipUndo", run: () => doUndo(), cls: "undo" },
+  redo: { icon: "redo", title: "redo", tip: "tipRedo", run: () => doRedo(), cls: "redo" },
+  save: { icon: "save", title: "save", tip: "tipSave", run: () => saveAll(), cls: "save" },
+  view: { icon: "eye", title: "tbView", tip: "tipView", run: (e) => viewMenu(e) },
+  search: { icon: "findReplace", title: "tbSearch", tip: "searchPlaceholder" },
+  separator: { title: "tbSeparator", spacer: true }, space: { title: "tbSpace", spacer: true }, flexibleSpace: { title: "tbFlexible", spacer: true },
+};
+const uid = () => "e" + Math.random().toString(36).slice(2, 9);
+const DEF_TOOLBAR = [["openFolder", 1], ["findReplace", 1], ["append", 1], ["separator"], ["view", 1], ["flexibleSpace"], ["rewrite", 1], ["clearMeta", 1], ["separator"], ["importCSV", 1], ["exportCSV", 1], ["separator"], ["undo", 1], ["redo", 1], ["save", 1]];
+const DEF_QUICK = [["search"]];
+const mkLayout = (a) => a.map(([kind, label]) => ({ id: uid(), kind, label: !!label }));
+function getLayout(bar) { if (!Array.isArray(CFG[bar + "Layout"])) CFG[bar + "Layout"] = mkLayout(bar === "toolbar" ? DEF_TOOLBAR : DEF_QUICK); return CFG[bar + "Layout"]; }
+function sanitizeLayout(a) {
+  if (!Array.isArray(a)) return null;
+  const seen = new Set(), out = [];
+  for (const x of a) {
+    if (!x || !TB_KINDS[x.kind]) continue;
+    if (!TB_KINDS[x.kind].spacer) { if (seen.has(x.kind)) continue; seen.add(x.kind); }
+    out.push({ id: typeof x.id === "string" && x.id ? x.id : uid(), kind: x.kind, label: !!x.label });
+  }
+  return out;
+}
+function barItem(entry) {
+  const k = TB_KINDS[entry.kind]; if (!k) return null;
+  const common = { "data-eid": entry.id };
+  if (entry.kind === "separator") return el("span", { class: "sep", ...common });
+  if (entry.kind === "space") return el("span", { class: "tspace", ...common });
+  if (entry.kind === "flexibleSpace") return el("span", { class: "grow", ...common });
+  if (entry.kind === "search") return el("input", { class: "search", ...common, placeholder: t("searchPlaceholder"), value: S.search, oninput: (e) => { S.search = e.target.value; renderList(); updateBars(); } });
+  return el("button", { class: "tbx " + (k.cls || "") + (entry.label ? "" : " nolabel"), ...common, title: t(k.tip), onclick: (e) => { if (!S.tbEdit) k.run(e); } },
+    el("span", { class: "gl", html: icon(k.icon) }), entry.label ? el("span", { class: "lbl" }, t(k.title)) : null);
+}
+function applyLabelPos() { for (const id of ["topbar", "quickbar"]) { const b = $("#" + id); if (b) b.className = (b.className || "").replace(/\blp-\w+\b/g, "").trim() + " lp-" + (CFG.labelPosition || "bottom"); } }
 function renderTop() {
   const bar = $("#topbar"); bar.replaceChildren();
-  const tb = (ic, label, tip, fn, cls = "") => el("button", { class: "tbx " + cls, title: tip, onclick: fn }, el("span", { class: "gl", html: icon(ic) }), el("span", { class: "lbl" }, label));
-  const sep = () => el("span", { class: "sep" });
-  bar.append(
-    el("button", { class: "tb menu", title: t("menu"), html: icon("menu"), onclick: appMenu }), sep(),
-    tb("folder", t("tbOpen"), t("tipOpen"), () => pickFolder(false)),
-    tb("findReplace", t("tbFindReplace"), t("tipFindReplace"), findReplaceDlg),
-    tb("append", t("tbAppend"), t("tipAppend"), appendDlg, "app"), sep(),
-    tb("eye", t("tbView"), t("tipView"), viewMenu),
-    el("span", { class: "grow" }),
-    tb("rewrite", t("tbRewrite"), t("tipRewrite"), rewriteSelected, "rw"), tb("eraser", t("tbClear"), t("clearSelected"), clearSelectedAsk, "clr"), sep(),
-    tb("docDown", t("importCSV"), t("importCSVTip"), importCSV), tb("docUp", t("exportCSV"), t("exportCSVTip"), exportCSV), sep(),
-    tb("undo", t("undo"), t("tipUndo"), doUndo, "undo"), tb("redo", t("redo"), t("tipRedo"), doRedo, "redo"), tb("save", t("save"), t("tipSave"), saveAll, "save"));
+  bar.append(el("button", { class: "tb menu", title: t("menu"), html: icon("menu"), onclick: appMenu }), el("span", { class: "sep" }));
+  for (const e of getLayout("toolbar")) { const n = barItem(e); if (n) bar.append(n); }
+  applyLabelPos(); updateBars();
 }
 function renderSidebar() {
   const sb = $("#sidebar"); sb.replaceChildren();
@@ -677,8 +744,10 @@ function folderMenu(e, path, loose) {
 function renderQuickbar() {
   const q = $("#quickbar"); q.replaceChildren();
   const all = el("input", { type: "checkbox", id: "selall", title: t("selectAll"), onchange: (e) => { S.selected = e.target.checked ? new Set(visibleItems().map((i) => i.id)) : new Set(); paintSelection(); updateBars(); } });
-  const input = el("input", { class: "search", placeholder: t("searchPlaceholder"), value: S.search, oninput: (e) => { S.search = e.target.value; renderList(); updateBars(); } });
-  q.append(el("label", { class: "selall", title: t("selectAll") }, all), input, el("span", { class: "info" }), el("span", { class: "flash" }, S.flashText));
+  q.append(el("label", { class: "selall", title: t("selectAll") }, all));
+  for (const e of getLayout("quick")) { const n = barItem(e); if (n) q.append(n); }
+  q.append(el("span", { class: "info" }), el("span", { class: "flash" }, S.flashText));
+  applyLabelPos();
 }
 function updateBars() {
   const vis = visibleItems(), mod = S.items.filter(isModified).length, sel = S.selected.size;
@@ -769,6 +838,31 @@ function itemOf(node) { const c = node.closest && node.closest(".card"); return 
 S.byId = (id) => S.items.find((i) => i.id === id);
 S.crBase = loadCrBase();
 const list = $("#list");
+// Меню карточки собирается из настроек (вкладка «Контекстное меню»): порядок пунктов, разделители, плитки группы
+const MENU_ITEMS = ["edit", "copyAll", "pasteAll", "group", "labels", "meta", "finder", "remove"], MENU_TILES = ["title", "description", "keywords", "name"];
+const menuList = (str) => String(str || "").split(",").filter(Boolean);
+function sanitizeMenuList(str, known) { const seen = new Set(); return menuList(str).filter((id) => { if (id === "sep" && known === MENU_ITEMS) return true; if (!known.includes(id) || seen.has(id)) return false; seen.add(id); return true; }).join(","); }
+function cardMenuItems(it, mine) {
+  const cp = (txt) => () => { copyText(txt); flash(t("copied")); };
+  const tile = { title: ["textT", it.values.title], description: ["alignleft", it.values.description], keywords: ["tag", it.values.keywords.join(", ")], name: ["doc", it.name] };
+  const make = {
+    edit: () => ({ label: t("ctxEdit"), fn: () => openEditor(it) }),
+    copyAll: () => ({ label: t("ctxCopy"), fn: () => { S.buffer = snap(it); flash(t("copied")); } }),
+    pasteAll: () => ({ label: t("ctxPaste"), disabled: !S.buffer, fn: pasteBuffer }),
+    group: () => ({ caption: t("copyGroup"), tiles: menuList(CFG.cardMenuTiles).filter((id) => tile[id]).map((id) => ({ icon: tile[id][0], label: t(id === "name" ? "fileName" : id), fn: cp(tile[id][1]) })) }),
+    labels: () => ({ dots: true, current: labelOf(it.path), pick: (v) => { setLabel(it.path, v); paintLabel(it); } }),
+    meta: () => ({ label: t("showMetadata"), fn: () => showMetadataDlg(it) }),
+    finder: () => ({ label: t("showInExplorer"), fn: () => invoke("reveal", { path: it.path }) }),
+    remove: () => ({ label: t("removeFromListMenu"), fn: () => removeFromList(mine.length ? mine : [it]) }),
+  };
+  const out = [];
+  for (const id of menuList(CFG.cardMenuItems)) {
+    if (id === "sep") { if (out.length && !out[out.length - 1].sep) out.push({ sep: true }); continue; }
+    if (!make[id]) continue; const m = make[id](); if (m.tiles && !m.tiles.length) continue; out.push(m);
+  }
+  while (out.length && out[out.length - 1].sep) out.pop();
+  return out;
+}
 function pasteBuffer() {
   const targets = selectedItems(); if (!S.buffer || !targets.length) return;
   const n = change(targets, (x) => { x.values = { title: S.buffer.title, description: S.buffer.description, keywords: [...S.buffer.keywords] }; });
@@ -819,16 +913,7 @@ function bindCardEvents(list) {
     if (!S.selected.has(it.id)) { S.selected = new Set([it.id]); paintSelection(); updateBars(); }
     const mine = selectedItems();
     const cp = (txt) => () => { copyText(txt); flash(t("copied")); };
-    showMenu(e.clientX, e.clientY, [
-      { label: t("ctxEdit"), fn: () => openEditor(it) }, { sep: true },
-      { label: t("copyMeta"), fn: () => { S.buffer = snap(it); flash(t("copied")); } },
-      ...(S.buffer ? [{ label: t("pasteMeta"), fn: pasteBuffer }] : []), { sep: true },
-      { label: t("copyTitle"), fn: cp(it.values.title) }, { label: t("copyDescription"), fn: cp(it.values.description) },
-      { label: t("copyKeywords"), fn: cp(it.values.keywords.join(", ")) }, { label: t("copyName"), fn: cp(it.name) }, { sep: true },
-      { label: t("showMetadata"), fn: () => showMetadataDlg(it) },
-      { label: t("showInExplorer"), fn: () => invoke("reveal", { path: it.path }) },
-      { label: t("removeFromListMenu"), fn: () => removeFromList(mine.length ? mine : [it]) },
-      { label: t("clearSelected"), fn: clearSelectedAsk }]);
+    showMenu(e.clientX, e.clientY, cardMenuItems(it, mine));
   });
 
   // Перетаскивание ключевых слов: порядок внутри карточки и копирование в другую карточку
@@ -1283,10 +1368,11 @@ function openSettings(tab = 0) {
     { label: t("tabAppearance"), icon: "paint", render: () => appearanceTab(rebuild) },
     { label: t("tabCopyright"), icon: "copyright", render: copyrightTab },
     { label: t("tabLimits"), icon: "num", render: limitsTab },
+    { label: t("tabMenu"), icon: "listrect", render: () => menuTab() },
   ] });
 }
 const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
-  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "sidebarWidth", "editorHeight", "viewAll"];
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "favoritesPinned", "sidebarCollapsed", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "toolbarLayout", "quickLayout", "labelPosition", "viewAll"];
 async function exportSettings() {
   const path = await dialogApi.save({ defaultPath: "MetaFlow-settings.json", filters: [{ name: "JSON", extensions: ["json"] }] }); if (!path) return;
   const out = { version: 3 }; for (const k of SETTING_KEYS) out[k] = CFG[k];
@@ -1301,13 +1387,16 @@ async function importSettings() {
       if (s[k] == null || typeof s[k] !== typeof DEFAULTS[k]) continue;
       if (k === "theme" && !THEMES.some((x) => x.id === s[k])) continue;
       if ((k === "colorTop10" || k === "colorDup") && s[k] && !/^#[0-9A-Fa-f]{6}$/.test(s[k])) continue;
+      if (k === "labelPosition" && !["left", "right", "bottom"].includes(s[k])) continue;
+      if (k === "cardMenuItems" || k === "cardMenuTiles") { CFG[k] = sanitizeMenuList(s[k], k === "cardMenuItems" ? MENU_ITEMS : MENU_TILES); continue; }
+      if (k === "toolbarLayout" || k === "quickLayout") { CFG[k] = sanitizeLayout(s[k]); continue; }
       CFG[k] = k === "copyrightText" ? s[k].replace(/^\s+/, "") : s[k];
     }
     saveCfg(); applyTheme(); applySidebar(); renderTop(); fullRender(); S.items.forEach((i) => patchCard(i)); flash(t("settingsImported"));
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.73", ev = "—";
+  let v = "0.74", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
