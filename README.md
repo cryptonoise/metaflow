@@ -27,44 +27,6 @@
 
 ---
 
-## 🛠 Сборка
-
-**Требования:** macOS 14 или новее, Xcode (или Command Line Tools) со Swift 5.9+.
-
-### Установка одной командой
-
-Команда скачает скрипт `install.sh` в текущую папку, он скачает репозиторий в `./metaflow`, соберёт приложение и запустит его:
-
-```bash
-curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/macos/install.sh && bash install.sh
-```
-
-### Вручную
-
-```bash
-git clone https://github.com/cryptonoise/metaflow.git
-cd metaflow
-./build.sh
-```
-
-Что делает `build.sh`:
-
-1. 📥 находит на GitHub ([exiftool/exiftool](https://github.com/exiftool/exiftool)) последнюю версию ExifTool и при необходимости скачивает её внутрь приложения;
-2. 🔨 собирает проект через Swift Package Manager (`swift build -c release`);
-3. 📦 упаковывает `build/MetaFlow.app`;
-4. 🖼 делает иконку приложения из `shared/icon.png` (любая пропорция, изображение вписывается в квадрат без искажений);
-5. ✍️ подписывает приложение ad-hoc и запускает его.
-
-Долгие шаги идут под анимацией в консоли; если шаг упал, его вывод показывается целиком.
-
-> Если `swift` не найден: `sudo xcode-select -s /Applications/Xcode.app`
->
-> Альтернатива: открыть `macos/Package.swift` в Xcode и нажать **Run**. ExifTool подхватится из `macos/Resources/exiftool`.
-
-Готовое приложение лежит в `build/MetaFlow.app`, его можно перетащить в «Программы». Версии MetaFlow и ExifTool показываются в окне «О программе MetaFlow».
-
----
-
 ## ✨ Возможности
 
 | | Что умеет |
@@ -249,6 +211,28 @@ metaflow/
 ```
 
 > Правка списка полей метаданных делается в одном месте: `MetadataMapping` в `ExifToolService.swift`.
+
+---
+
+## 🛠 Ручная сборка
+
+**Требования:** macOS 14 или новее, Xcode (или Command Line Tools) со Swift 5.9+.
+
+### Установка одной командой
+
+Команда скачает скрипт `install.sh` в текущую папку, он скачает репозиторий в `./metaflow`, соберёт приложение и запустит его:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/cryptonoise/metaflow/main/macos/install.sh && bash install.sh
+```
+
+### Вручную
+
+```bash
+git clone https://github.com/cryptonoise/metaflow.git
+cd metaflow
+./build.sh
+```
 
 ---
 
