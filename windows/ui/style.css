@@ -439,3 +439,25 @@ body.tbedit #topbar [data-eid] * { pointer-events:none; }
 
 /* галочка выбора файла в шапке карточки */
 .chead .csel { width:16px; height:16px; margin:0 2px 0 0; accent-color:var(--accent); cursor:pointer; flex:none; }
+
+/* заголовок окна с ручкой «≡»: окно переносится за него */
+.dlg h3.dlgh { cursor:move; display:flex; align-items:center; gap:10px; user-select:none; touch-action:none; }
+.dlg h3.dlgh .grip svg { width:17px; height:17px; fill:none; stroke:var(--secondary); stroke-width:2; stroke-linecap:round; }
+.dlg h3.dlgh:hover .grip svg { stroke:var(--accent); }
+
+/* цветовой круг */
+.cpop { width:318px; }
+.cpop hr { border:0; border-top:1px solid var(--border); margin:14px 0 12px; }
+.cpop .mid { display:flex; gap:14px; align-items:center; margin:0 0 14px; }
+.cpop .wheelwrap { position:relative; width:150px; height:150px; flex:none; cursor:crosshair; touch-action:none; }
+.cpop .wheel { display:block; width:150px; height:150px; border-radius:50%; }
+.cpop .wmark { position:absolute; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.45); pointer-events:none; }
+.cpop .side { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+.cpop .side .prev { height:36px; flex:none; }
+.cpop .side input[type=range] { width:100%; accent-color:var(--accent); }
+
+/* видео, которое не воспроизводится */
+.thumb .unsup { position:absolute; left:0; right:0; bottom:0; padding:6px 8px; font-size:11px; text-align:center; color:#fff; background:rgba(0,0,0,.62); }
+.thumb.unsupported .play { display:none; }
+.edvid .unsup.big { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); max-width:420px; padding:14px 18px; border-radius:12px; font-size:13px; line-height:1.45; text-align:center; color:#fff; background:rgba(0,0,0,.68); }
+.edvid.unsupported .play { display:none; }

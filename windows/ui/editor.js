@@ -136,6 +136,7 @@ function renderEditor() {
   const prev = el("div", { class: "edprev" }), src = convertFileSrc(it.path);
   if (it.kind === "video") {
     const host = el("div", { class: "edvid" }), v = el("video", { src, preload: "auto" }); host.append(v, el("span", { class: "play" }, "▶")); prev.append(host);
+    v.addEventListener("error", () => { host.classList.add("unsupported"); if (!$(".unsup", host)) host.append(el("div", { class: "unsup big" }, t("videoUnsupported"))); stopPlayer(it); });
     host.addEventListener("click", (e) => {
       if (e.target.closest(".vbar")) return;
       if (!it.player) startPlayer(it, host); else if (it.player.v.paused) { const pr = it.player.v.play(); if (pr && pr.catch) pr.catch(() => {}); } else it.player.v.pause();

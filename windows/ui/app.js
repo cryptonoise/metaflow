@@ -129,6 +129,11 @@ Object.assign(TABLE, {
   trayHint: ["Перетащите пункт из лотка в меню. Чтобы убрать пункт, перетащите его обратно сюда", "Drag an item from the tray into the menu. Drag it back here to remove it"],
 });
 Object.assign(TABLE, { tipSelectCard: ["Выбрать файл (для «Перезаписать», «Очистить», «Добавить в конец»)", "Select file (for Rewrite, Clear, Append)"] });
+Object.assign(TABLE, {
+  videoUnsupportedShort: ["Формат не воспроизводится", "Format can’t be played"],
+  videoUnsupported: ["Видео этого формата (например, HEVC или ProRes) не воспроизводится в программе. Метаданные редактируются как обычно.", "This video format (for example HEVC or ProRes) can’t be played in the app. Metadata can be edited as usual."],
+  colorBrightness: ["Яркость", "Brightness"],
+});
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -584,7 +589,18 @@ function modal({ title, body, buttons = [], tabs, tab = 0, cls = "" }) {
   const ov = el("div", { class: "ov" }), dlg = el("div", { class: "dlg " + cls });
   const bodyEl = el("div", { class: "body" }, body);
   const close = () => ov.remove();
-  if (title) dlg.append(el("h3", {}, title));
+  if (title) {   // заголовок с ручкой «≡»: за него окно можно перетащить, как в macOS
+    const h = el("h3", { class: "dlgh" }, el("span", { class: "grip", html: icon("menu") }), el("span", {}, title));
+    let ox = 0, oy = 0;
+    h.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return; e.preventDefault(); capture(h, e);
+      const sx = e.clientX - ox, sy = e.clientY - oy;
+      const mv = (ev) => { ox = clampN(ev.clientX - sx, -innerWidth / 2, innerWidth / 2); oy = clampN(ev.clientY - sy, -(innerHeight / 2 - 40), innerHeight / 2 - 40); dlg.style.transform = `translate(${ox}px,${oy}px)`; };
+      const up = () => { h.removeEventListener("pointermove", mv); h.removeEventListener("pointerup", up); };
+      h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up);
+    });
+    dlg.append(h);
+  }
   if (tabs) {
     const bar = el("div", { class: "tabs" + (tabs.some((x) => x.icon) ? " icons" : "") });
     tabs.forEach((tb, i) => {
@@ -766,7 +782,11 @@ function cardEl(it) {
   const c = el("div", { class: "card", "data-id": it.id });
   const thumb = el("div", { class: "thumb" });
   const src = convertFileSrc(it.path);
-  if (it.kind === "video") { const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true; thumb.append(v, el("span", { class: "play" }, "▶")); }
+  if (it.kind === "video") {
+    const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true;
+    v.addEventListener("error", () => { thumb.classList.add("unsupported"); if (!$(".unsup", thumb)) thumb.append(el("div", { class: "unsup", title: t("videoUnsupported") }, t("videoUnsupportedShort"))); stopPlayer(it); });
+    thumb.append(v, el("span", { class: "play" }, "▶"));
+  }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
   c.append(
     el("div", { class: "chead" },
@@ -1282,23 +1302,59 @@ function refreshPrefs(kind) {
   if (kind === "spell") $$(".fld,.kwin").forEach((x) => { x.spellcheck = !!CFG.spellCheck; });
   if (kind === "kw" || kind === "all") S.items.forEach((i) => patchCard(i));
 }
+// Цвет: готовая палитра, цветовой круг (оттенок и насыщенность), ползунок яркости, шестнадцатеричный код
+function hsv2hex(h, s, v) {
+  const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function hex2hsv(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: (h * 60 + 360) % 360, s: mx ? d / mx : 0, v: mx };
+}
 function colorPopover(anchor, kind) {
   $$(".cpop").forEach((x) => x.remove());
-  let pending = kwColor(kind);
-  const pop = el("div", { class: "cpop" }), prev = el("div", { class: "prev" }), hex = el("span", { class: "hexv" });
-  const native = el("input", { type: "color", class: "native", title: t("colorTip") });
-  const pal = el("div", { class: "pal" });
-  const set = (c) => { pending = c.toUpperCase(); prev.style.background = pending; hex.textContent = pending; if (/^#[0-9A-F]{6}$/.test(pending)) native.value = pending.toLowerCase(); $$("button", pal).forEach((b) => b.classList.toggle("on", b.dataset.c === pending)); };
+  let pending = kwColor(kind), hsv = hex2hsv(pending);
+  const SIZE = 150, pop = el("div", { class: "cpop" }), prev = el("div", { class: "prev" }), hex = el("span", { class: "hexv" });
+  const pal = el("div", { class: "pal" }), cv = el("canvas", { class: "wheel", width: SIZE, height: SIZE }), mark = el("i", { class: "wmark" });
+  const wheel = el("div", { class: "wheelwrap" }, cv, mark);
+  const br = el("input", { type: "range", min: "0.3", max: "1", step: "0.01", value: String(Math.max(0.3, hsv.v)), title: t("colorBrightness") });
+  const draw = () => {   // диск: угол — оттенок, расстояние от центра — насыщенность
+    const g = cv.getContext && cv.getContext("2d"); if (!g) return;
+    const img = g.createImageData(SIZE, SIZE), R = SIZE / 2;
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+      const dx = x - R + 0.5, dy = y - R + 0.5, d = Math.hypot(dx, dy), i = (y * SIZE + x) * 4;
+      if (d > R) { img.data[i + 3] = 0; continue; }
+      const c = hsv2hex(((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360, d / R, 1);
+      img.data[i] = parseInt(c.slice(1, 3), 16); img.data[i + 1] = parseInt(c.slice(3, 5), 16); img.data[i + 2] = parseInt(c.slice(5, 7), 16); img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  };
+  const sync = () => {
+    pending = hsv2hex(hsv.h, hsv.s, hsv.v); prev.style.background = pending; hex.textContent = pending;
+    const R = SIZE / 2, a = (hsv.h * Math.PI) / 180; mark.style.left = R + Math.cos(a) * hsv.s * R + "px"; mark.style.top = R + Math.sin(a) * hsv.s * R + "px";
+    br.value = String(Math.max(0.3, hsv.v)); $$("button", pal).forEach((b) => b.classList.toggle("on", b.dataset.c === pending));
+  };
+  const set = (c) => { hsv = hex2hsv(c.toUpperCase()); sync(); };
   KW_PRESETS.forEach((c) => pal.append(el("button", { "data-c": c, style: `background:${c}`, "aria-label": c, onclick: () => set(c) })));
-  native.addEventListener("input", () => set(native.value));
+  const pick = (e) => {
+    const r = cv.getBoundingClientRect(), R = r.width / 2 || SIZE / 2, dx = e.clientX - r.left - R, dy = e.clientY - r.top - R;
+    hsv.h = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360; hsv.s = Math.min(1, Math.hypot(dx, dy) / R); sync();
+  };
+  let down = false;
+  wheel.addEventListener("pointerdown", (e) => { down = true; capture(wheel, e); pick(e); });
+  wheel.addEventListener("pointermove", (e) => { if (down) pick(e); });
+  wheel.addEventListener("pointerup", () => { down = false; });
+  br.addEventListener("input", () => { hsv.v = +br.value; sync(); });
   const away = (e) => { if (!pop.contains(e.target) && e.target !== anchor) { pop.remove(); document.removeEventListener("mousedown", away, true); } };
   const done = (fn) => () => { pop.remove(); document.removeEventListener("mousedown", away, true); if (fn) fn(); };
-  pop.append(pal, el("div", { class: "mid" }, prev, native, hex),
+  pop.append(pal, el("hr"), el("div", { class: "mid" }, wheel, el("div", { class: "side" }, prev, hex, br)),
     el("div", { class: "btns" },
       el("button", { class: "btn soft", onclick: done(() => { CFG["color" + kind] = ""; saveCfg(); refreshPrefs("kw"); }) }, t("colorReset")), el("span", { class: "sp" }),
       el("button", { class: "btn", onclick: done() }, t("cancel")),
       el("button", { class: "btn primary", onclick: done(() => { CFG["color" + kind] = pending; saveCfg(); refreshPrefs("kw"); }) }, t("colorApply"))));
-  document.body.append(pop); set(pending);
+  document.body.append(pop); draw(); sync();
   const r = anchor.getBoundingClientRect();
   pop.style.left = Math.max(8, Math.min(r.left - 20, innerWidth - pop.offsetWidth - 8)) + "px";
   pop.style.top = Math.max(8, Math.min(r.bottom + 8, innerHeight - pop.offsetHeight - 8)) + "px";
@@ -1424,7 +1480,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.75", ev = "—";
+  let v = "0.76", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
