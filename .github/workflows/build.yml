@@ -1,4 +1,6 @@
-name: build-windows
+name: build
+# Один workflow: сборка macOS и Windows, затем общий релиз. Релиз публикуется только когда собрались ОБА файла
+# (MetaFlow-<версия>-macOS.zip и MetaFlow-<версия>-Windows-x64.exe), поэтому в нём всегда есть и Mac-, и Windows-версия.
 on:
   push:
     branches: [main]
@@ -6,7 +8,7 @@ on:
 permissions:
   contents: write
 jobs:
-  build:
+  windows:
     runs-on: windows-latest
     defaults:
       run:
@@ -154,17 +156,67 @@ jobs:
           EXE="MetaFlow-$V-Windows-x64.exe"
           cp windows/src-tauri/target/release/metaflow.exe "$EXE"
           ls -la "$EXE"
-          echo "ZIP=$EXE" >> "$GITHUB_ENV"
 
-      - name: Релиз (общий с macOS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: MetaFlow-*-Windows-x64.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка приложения (Intel и Apple Silicon)
+        working-directory: macos
+        env:
+          ARCH_FLAGS: --arch arm64 --arch x86_64
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build.log || {
+            (grep -iE 'error|failed' build.log; tail -12 build.log) | sed 's|.*/Sources/MetaFlow/||' | awk '!seen[$0]++' | head -20 | sed 's/^/::error::/'
+            exit 1
+          }
+      - name: Архив приложения
+        run: |
+          V=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' macos/Resources/Info.plist)
+          ditto -c -k --keepParent macos/build/MetaFlow.app "MetaFlow-$V-macOS.zip"
+          ls -la "MetaFlow-$V-macOS.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-zip
+          path: MetaFlow-*-macOS.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Релиз (macOS и Windows вместе)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          V=$(sed -n 's|.*CFBundleShortVersionString</key><string>\([^<]*\)</string>.*|\1|p' macos/Resources/Info.plist)
+          MAC="dist/MetaFlow-$V-macOS.zip"; WIN="dist/MetaFlow-$V-Windows-x64.exe"
+          ls -la dist
+          [ -f "$MAC" ] && [ -f "$WIN" ] || { echo "::error::В релизе должны быть оба файла, а нет: $( [ -f "$MAC" ] || echo macOS ) $( [ -f "$WIN" ] || echo Windows )"; exit 1; }
           PREV=$(git describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null | grep -v "^v$V$" || git tag --list 'v*' --sort=-v:refname | grep -v "^v$V$" | head -1)
           RANGE=${PREV:+$PREV..}HEAD
           NOTES=$(git log $RANGE --pretty='- %s' | sed -E 's/^- MetaFlow [0-9.]+: /- /' | head -30)
           [ -n "$NOTES" ] || NOTES="- Исправления и улучшения"
-          # релиз общий с macOS-сборкой: если его уже создал соседний job, просто дозагружаем файл
-          gh release create "v$V" "$ZIP" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA" 2>/dev/null \
-            || gh release upload "v$V" "$ZIP" --clobber
+          # если релиз этой версии уже есть (повторный запуск), файлы заменяются
+          gh release create "v$V" "$MAC" "$WIN" --title "MetaFlow $V" --notes "$NOTES" --target "$GITHUB_SHA" 2>/dev/null \
+            || gh release upload "v$V" "$MAC" "$WIN" --clobber
           gh release edit "v$V" --notes "$NOTES"
