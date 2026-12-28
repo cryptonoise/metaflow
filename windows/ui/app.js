@@ -134,6 +134,14 @@ Object.assign(TABLE, {
   videoUnsupported: ["Видео этого формата (например, HEVC или ProRes) не воспроизводится в программе. Метаданные редактируются как обычно.", "This video format (for example HEVC or ProRes) can’t be played in the app. Metadata can be edited as usual."],
   colorBrightness: ["Яркость", "Brightness"],
 });
+Object.assign(TABLE, {
+  presetName: ["Название пресета", "Preset name"],
+  presetAdd: ["Добавить к ключевым словам", "Add to keywords"],
+  presetReplace: ["Заменить ключевые слова", "Replace keywords"],
+  presetDelete: ["Удалить пресет", "Delete preset"],
+  presetSave: ["Сохранить ключевые слова как пресет…", "Save keywords as preset…"],
+  tipPresets: ["Пресеты ключевых слов. Применяются ко всем выбранным карточкам, если выбрано несколько", "Keyword presets. Applied to all selected cards when several are selected"],
+});
 function t(key, ...args) {
   const p = TABLE[key]; let s = p ? p[CFG.language === "en" ? 1 : 0] : key;
   let i = 0; return s.replace(/%d/g, () => String(args[i++]));
@@ -177,7 +185,7 @@ function applyTheme() {
 
 // ───────────────────────── Настройки ─────────────────────────
 const DEFAULTS = { language: "ru", theme: "dark", copyrightEnabled: false, copyrightText: "", limitTitle: 100, limitDescription: 200, limitKeywords: 49, limitDuplicates: 4,
-  thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "", colorSpell: "",
+  thumbSize: 200, keywordScale: 1, showKeywordNumbers: true, spellCheck: true, highlightTop10: true, highlightDups: true, colorTop10: "", colorDup: "", colorSpell: "", keywordPresets: [],
   favoritesPinned: false, sidebarCollapsed: false, sidebarWidth: 250, editorHeight: 0, cardMenuItems: "edit,sep,copyAll,pasteAll,sep,group,sep,labels,sep,meta,finder,remove", cardMenuTiles: "title,description,keywords,name", toolbarLayout: null, quickLayout: null, labelPosition: "bottom", viewAll: true };
 let CFG = { ...DEFAULTS };
 try { CFG = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("mf.settings") || "{}") }; } catch (_) {}
@@ -800,11 +808,11 @@ function cardEl(it) {
 function buildFields(it) {
   const sp = String(!!CFG.spellCheck);
   const mini = (ic, tip, cls) => el("button", { class: "mini " + cls, title: tip, html: icon(ic) });
-  const fh = (name, cls) => el("div", { class: "fh" }, el("b", {}, t(name)), el("span", { class: "cnt " + cls, title: t("tipCounter") }), el("span", { class: "pair" }, mini("copy", t("copyField"), "cp"), mini("x", t("clearField"), "cl")));
+  const fh = (name, cls, extra) => el("div", { class: "fh" }, el("b", {}, t(name)), extra || null, el("span", { class: "cnt " + cls, title: t("tipCounter") }), el("span", { class: "pair" }, mini("copy", t("copyField"), "cp"), mini("x", t("clearField"), "cl")));
   return el("div", { class: "fields" },
     fh("title", "ct"), el("input", { class: "fld f-title", spellcheck: sp }),
     fh("description", "cd"), el("textarea", { class: "fld f-desc", rows: "2", spellcheck: sp }),
-    fh("keywords", "ck"), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: sp })));
+    fh("keywords", "ck", el("button", { class: "presetb", title: t("tipPresets"), html: icon("tag"), onclick: (e) => { e.stopPropagation(); presetsMenu(e, it); } })), el("div", { class: "kw" }, el("input", { class: "kwin", placeholder: t("addKeyword"), spellcheck: sp })));
 }
 function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.max(58, ta.scrollHeight + 2) + "px"; }
 function patchCard(it, force, setFields) {
@@ -888,6 +896,37 @@ function cardMenuItems(it, mine) {
   }
   while (out.length && out[out.length - 1].sep) out.pop();
   return out;
+}
+// ───────── Пресеты ключевых слов (как в macOS): сохранить текущие слова, добавить или заменить ими слова выбранных карточек ─────────
+function sanitizePresets(a) {
+  if (!Array.isArray(a)) return [];
+  return a.filter((x) => x && typeof x.name === "string" && x.name.trim() && Array.isArray(x.keywords))
+    .map((x) => ({ id: typeof x.id === "string" && x.id ? x.id : uuid4(), name: x.name.trim(), keywords: x.keywords.filter((k) => typeof k === "string" && k.trim()).map((k) => k.trim()) }));
+}
+const presetTargets = (it) => { const sel = selectedItems(); return sel.length > 1 && sel.some((x) => x.id === it.id) ? sel : [it]; };
+function applyPreset(p, it, replace) {
+  change(presetTargets(it), (x) => {
+    const list = replace ? [] : [...x.values.keywords], seen = new Set(list.map((k) => k.toLowerCase()));
+    for (const k of p.keywords) if (!seen.has(k.toLowerCase())) { seen.add(k.toLowerCase()); list.push(k); }
+    x.values.keywords = list;
+  });
+}
+function savePresetDlg(it) {
+  const inp = el("input", { type: "text", class: "inp", style: "flex:1" });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { const b = $(".dlg .btn.primary"); if (b) b.click(); } });
+  modal({ title: t("presetName"), body: [el("div", { class: "row" }, inp)], buttons: [{ label: t("cancel") }, { label: t("save"), primary: true, fn: () => {
+    const name = inp.value.trim(); if (name) { CFG.keywordPresets.push({ id: uuid4(), name, keywords: [...it.values.keywords] }); saveCfg(); }
+  } }] });
+  setTimeout(() => inp.focus(), 30);
+}
+function presetsMenu(e, it) {
+  const r = e.currentTarget.getBoundingClientRect(), x = r.left, y = r.bottom + 4;
+  const items = (CFG.keywordPresets || []).map((p) => ({ label: p.name, fn: () => showMenu(x, y, [
+    { label: t("presetAdd"), fn: () => applyPreset(p, it, false) }, { label: t("presetReplace"), fn: () => applyPreset(p, it, true) },
+    { label: t("presetDelete"), fn: () => { CFG.keywordPresets = CFG.keywordPresets.filter((q) => q.id !== p.id); saveCfg(); } }]) }));
+  if (items.length) items.push({ sep: true });
+  items.push({ label: t("presetSave"), disabled: !it.values.keywords.length, fn: () => savePresetDlg(it) });
+  showMenu(x, y, items);
 }
 function pasteBuffer() {
   const targets = selectedItems(); if (!S.buffer || !targets.length) return;
@@ -1436,7 +1475,7 @@ function openSettings(tab = 0) {
 // Файл настроек общий с версией для macOS (одинаковые имена ключей, версия 3): настройки можно переносить между системами.
 // Привязанное к системе (пути избранного, размер окна, пресеты ключевых слов, цвет орфографии) переносится только там, где имеет смысл.
 const SETTING_KEYS = ["language", "theme", "copyrightEnabled", "copyrightText", "limitTitle", "limitDescription", "limitKeywords", "limitDuplicates", "thumbSize", "keywordScale",
-  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "colorSpell", "favoritesPinned", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "labelPosition", "viewAll"];
+  "showKeywordNumbers", "spellCheck", "highlightTop10", "highlightDups", "colorTop10", "colorDup", "colorSpell", "keywordPresets", "favoritesPinned", "sidebarWidth", "editorHeight", "cardMenuItems", "cardMenuTiles", "labelPosition", "viewAll"];
 const uuid4 = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === "x" ? r : (r & 3) | 8).toString(16); })).toUpperCase();
 const isWinPath = (p) => typeof p === "string" && /^([A-Za-z]:[\\/]|\\\\)/.test(p);
 function readLs(key) { try { return JSON.parse(localStorage.getItem(key) || "null"); } catch (_) { return null; } }
@@ -1461,6 +1500,7 @@ async function importSettings() {
       if (k === "theme" && !THEMES.some((x) => x.id === s[k])) continue;
       if ((k === "colorTop10" || k === "colorDup" || k === "colorSpell") && s[k] && !/^#[0-9A-Fa-f]{6}$/.test(s[k])) continue;
       if (k === "labelPosition" && !["left", "right", "bottom"].includes(s[k])) continue;
+      if (k === "keywordPresets") { CFG[k] = sanitizePresets(s[k]); continue; }
       if (k === "cardMenuItems" || k === "cardMenuTiles") { CFG[k] = sanitizeMenuList(s[k], k === "cardMenuItems" ? MENU_ITEMS : MENU_TILES); continue; }
       if (k === "thumbSize") { CFG[k] = clampN(s[k], 100, 320); continue; }
       if (k === "keywordScale") { CFG[k] = clampN(s[k], 0.8, 1.6); continue; }
@@ -1483,7 +1523,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.80", ev = "—";
+  let v = "0.81", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });

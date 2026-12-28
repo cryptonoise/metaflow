@@ -464,3 +464,8 @@ body.tbedit #topbar [data-eid] * { pointer-events:none; }
 
 /* орфография в ключевых словах: волнистое подчёркивание выбранного цвета */
 .chip .miss { text-decoration:underline wavy var(--c-spell); text-decoration-thickness:1.5px; text-underline-offset:3px; text-decoration-skip-ink:none; }
+
+/* пресеты ключевых слов: кнопка-метка рядом с заголовком поля */
+.fh .presetb { width:24px; height:20px; margin-left:4px; border:0; border-radius:6px; background:var(--chip); color:var(--accent); cursor:pointer; display:grid; place-items:center; padding:0; }
+.fh .presetb:hover { background:color-mix(in srgb, var(--accent) 22%, var(--chip)); }
+.fh .presetb svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }

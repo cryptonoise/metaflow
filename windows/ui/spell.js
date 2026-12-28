@@ -1,35 +1,39 @@
-// Проверка орфографии ключевых слов (как в macOS): английский словарь Hunspell (en_US) работает внутри программы,
-// неправильные слова подчёркиваются волнистой линией выбранного цвета.
-// Слово с маленькой буквы не считается ошибкой, если с большой оно написано верно (christmas, paris).
-// Аббревиатуры, слова с цифрами и не латинские слова не проверяются.
+// Проверка орфографии ключевых слов (как в macOS): словари Hunspell внутри программы — английский (en_US) и русский (ru_RU),
+// слово проверяется на том языке, на каком написано. Неправильные слова подчёркиваются волнистой линией выбранного цвета.
+// Слово с маленькой буквы не считается ошибкой, если с большой оно написано верно (christmas, paris, москва).
+// Слова короче трёх букв, аббревиатуры, слова с цифрами и смесь алфавитов не проверяются.
+// Русский словарь большой (3,5 МБ) и загружается только когда встречается русское слово.
 var MFSpell = (() => {
-  let sp = null, loading = null; const cache = new Map();
+  const dicts = {}, loading = {}, cache = new Map();
   // Частые термины стоковой тематики, которых нет в общем словаре
-  const EXTRA = ["cybersecurity", "smartphone", "smartphones", "online", "offline", "timelapse", "bokeh", "selfie", "wifi", "ecommerce", "blockchain", "cryptocurrency", "startup", "startups", "livestream",
-    "podcast", "hashtag", "emoji", "vlog", "infographic", "mockup", "workflow", "workflows", "drone", "drones", "footage", "webcam", "username", "login", "popup", "backend", "frontend", "devops", "fintech", "biotech"];
-  function load() {
-    if (sp) return Promise.resolve(sp);
-    if (!loading) loading = (async () => {
+  const EXTRA = { en: ["cybersecurity", "smartphone", "smartphones", "online", "offline", "timelapse", "bokeh", "selfie", "wifi", "ecommerce", "blockchain", "cryptocurrency", "startup", "startups", "livestream",
+    "podcast", "hashtag", "emoji", "vlog", "infographic", "mockup", "workflow", "workflows", "drone", "drones", "footage", "webcam", "username", "login", "popup", "backend", "frontend", "devops", "fintech", "biotech"], ru: [] };
+  const FILES = { en: "en_US", ru: "ru_RU" };
+  function load(lang) {
+    lang = lang || "en";
+    if (dicts[lang]) return Promise.resolve(dicts[lang]);
+    if (!loading[lang]) loading[lang] = (async () => {
       try {
-        const [aff, dic] = await Promise.all(["vendor/en_US.aff", "vendor/en_US.dic"].map((u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.text(); })));
-        const s = window.nspell(aff, dic); for (const w of EXTRA) s.add(w);
-        sp = s; cache.clear(); if (typeof S !== "undefined") S.items.forEach((i) => patchCard(i));
-      } catch (e) { loading = null; console.warn("spell dictionary:", e); }
-      return sp;
+        const [aff, dic] = await Promise.all([".aff", ".dic"].map((e) => fetch("vendor/" + FILES[lang] + e).then((r) => { if (!r.ok) throw new Error(FILES[lang] + e); return r.text(); })));
+        const s = window.nspell(aff, dic); for (const w of EXTRA[lang]) s.add(w);
+        dicts[lang] = s; cache.clear(); if (typeof S !== "undefined") S.items.forEach((i) => patchCard(i));
+      } catch (e) { loading[lang] = null; console.warn("spell dictionary " + lang + ":", e); }
+      return dicts[lang] || null;
     })();
-    return loading;
+    return loading[lang];
   }
   function bad(word) {
-    if (!sp || !CFG.spellCheck) return false;
+    if (!CFG.spellCheck) return false;
     if (cache.has(word)) return cache.get(word);
-    const w = word.replace(/’/g, "'"); let r = false;
-    if (w.length >= 2 && /^[A-Za-z][A-Za-z']*$/.test(w) && w !== w.toUpperCase()) {
-      let ok = sp.correct(w);
-      if (!ok && w === w.toLowerCase()) ok = sp.correct(w[0].toUpperCase() + w.slice(1));
-      r = !ok;
-    }
-    cache.set(word, r); return r;
+    const w = word.replace(/’/g, "'");
+    const lang = /^[A-Za-z][A-Za-z']*$/.test(w) ? "en" : /^[А-Яа-яЁё]+$/.test(w) ? "ru" : null;
+    if (!lang || w.length < 3 || w === w.toUpperCase()) { cache.set(word, false); return false; }
+    const sp = dicts[lang];
+    if (!sp) { load(lang); return false; }   // словарь ещё грузится: после загрузки карточки перерисуются
+    let ok = sp.correct(w);
+    if (!ok && w === w.toLowerCase()) ok = sp.correct(w[0].toUpperCase() + w.slice(1));
+    cache.set(word, !ok); return !ok;
   }
   return { load, bad };
 })();
-if (CFG.spellCheck) MFSpell.load();
+if (CFG.spellCheck) MFSpell.load("en");
