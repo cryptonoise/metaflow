@@ -186,13 +186,45 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-zip
+          name: macos-zip-main
+          path: MetaFlow-*-macOS.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  macos-fallback:
+    # Запасной раннер: Apple-раннеры (arm64) иногда заняты — тогда задача отменяется «job was not acquired».
+    # В этом случае та же сборка автоматически запускается на Intel-раннере (универсальный .app получается так же).
+    needs: [macos]
+    if: ${{ always() && needs.macos.result != 'success' }}
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Сборка приложения (Intel и Apple Silicon)
+        working-directory: macos
+        env:
+          ARCH_FLAGS: --arch arm64 --arch x86_64
+        run: |
+          set -o pipefail
+          ./build.sh 2>&1 | tee build.log || {
+            (grep -iE 'error|failed' build.log; tail -12 build.log) | sed 's|.*/Sources/MetaFlow/||' | awk '!seen[$0]++' | head -20 | sed 's/^/::error::/'
+            exit 1
+          }
+      - name: Архив приложения
+        run: |
+          V=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' macos/Resources/Info.plist)
+          ditto -c -k --keepParent macos/build/MetaFlow.app "MetaFlow-$V-macOS.zip"
+          ls -la "MetaFlow-$V-macOS.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-zip-fallback
           path: MetaFlow-*-macOS.zip
           if-no-files-found: error
           retention-days: 3
 
   release:
-    needs: [windows, macos]
+    needs: [windows, macos, macos-fallback]
+    if: ${{ always() && needs.windows.result == 'success' && (needs.macos.result == 'success' || needs.macos-fallback.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
