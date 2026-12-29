@@ -161,6 +161,88 @@ async fn run_exiftool(lines: Vec<String>) -> Result<RunResult, String> {
 }
 
 /// Читает текстовый файл: UTF-8 (с BOM или без), иначе Windows-1251.
+/// ffmpeg нужен только для просмотра видео, которое встроенный плеер не воспроизводит (HEVC, ProRes и т. п.):
+/// ищем рядом с программой, в %LOCALAPPDATA%\MetaFlow\ffmpeg и в PATH. Если его нет, программа работает как обычно.
+fn ffmpeg_path() -> Option<PathBuf> {
+    if let Ok(v) = std::env::var("METAFLOW_FFMPEG") {
+        let p = PathBuf::from(v);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            candidates.push(dir.join("ffmpeg.exe"));
+            candidates.push(dir.join("ffmpeg").join("ffmpeg.exe"));
+            candidates.push(dir.join("ffmpeg").join("bin").join("ffmpeg.exe"));
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        candidates.push(PathBuf::from(local).join("MetaFlow").join("ffmpeg").join("ffmpeg.exe"));
+    }
+    if let Some(found) = candidates.into_iter().find(|p| p.exists()) {
+        return Some(found);
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let p = dir.join("ffmpeg.exe");
+            if p.exists() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Готовит лёгкую копию видео для просмотра (H.264 + AAC, до 1280 px по ширине) во временной папке; исходный файл не меняется.
+/// Возвращает путь к копии. Ошибка «no-ffmpeg» означает, что ffmpeg не найден.
+#[tauri::command]
+async fn transcode_preview(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let ff = ffmpeg_path().ok_or_else(|| "no-ffmpeg".to_string())?;
+        let src = PathBuf::from(&path);
+        let stamp = mtime_ms(&src).to_le_bytes();
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in path.as_bytes().iter().chain(stamp.iter()) {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        let dir = std::env::temp_dir().join("MetaFlow-preview");
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let out = dir.join(format!("{:016x}.mp4", h));
+        if fs::metadata(&out).map(|m| m.len() > 1024).unwrap_or(false) {
+            return Ok(out.to_string_lossy().to_string());
+        }
+        let tmp = dir.join(format!("{:016x}.part.mp4", h));
+        let mut cmd = Command::new(&ff);
+        cmd.args(["-y", "-v", "error", "-i"])
+            .arg(&src)
+            .args([
+                "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale='min(1280,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
+                "-crf", "27", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+            ])
+            .arg(&tmp)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        let o = cmd.output().map_err(|e| e.to_string())?;
+        if !o.status.success() {
+            let _ = fs::remove_file(&tmp);
+            return Err(String::from_utf8_lossy(&o.stderr).trim().to_string());
+        }
+        fs::rename(&tmp, &out).map_err(|e| e.to_string())?;
+        Ok(out.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn read_text_auto(path: String) -> Result<String, String> {
     let bytes = fs::read(&path).map_err(|e| e.to_string())?;
@@ -194,6 +276,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
+            transcode_preview,
             list_dir,
             path_info,
             run_exiftool,

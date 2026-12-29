@@ -130,7 +130,9 @@ Object.assign(TABLE, {
 });
 Object.assign(TABLE, { tipSelectCard: ["Выбрать файл (для «Перезаписать», «Очистить», «Добавить в конец»)", "Select file (for Rewrite, Clear, Append)"] });
 Object.assign(TABLE, {
-  videoUnsupportedShort: ["Формат не воспроизводится", "Format can’t be played"],
+  videoUnsupportedShort: ["Формат не воспроизводится. Нажмите, чтобы подготовить просмотр", "Format can’t be played. Click to prepare a preview"],
+  videoNeedFfmpeg: ["Для просмотра этого формата нужен ffmpeg: положите ffmpeg.exe рядом с программой или добавьте его в PATH. Метаданные редактируются как обычно.", "Previewing this format needs ffmpeg: put ffmpeg.exe next to the app or add it to PATH. Metadata can be edited as usual."],
+  videoConverting: ["Подготовка просмотра…", "Preparing preview…"],
   videoUnsupported: ["Видео этого формата (например, HEVC или ProRes) не воспроизводится в программе. Метаданные редактируются как обычно.", "This video format (for example HEVC or ProRes) can’t be played in the app. Metadata can be edited as usual."],
   colorBrightness: ["Яркость", "Brightness"],
 });
@@ -791,8 +793,8 @@ function cardEl(it) {
   const thumb = el("div", { class: "thumb" });
   const src = convertFileSrc(it.path);
   if (it.kind === "video") {
-    const v = el("video", { preload: "metadata", src: src + "#t=0.1" }); v.muted = true;
-    v.addEventListener("error", () => { thumb.classList.add("unsupported"); if (!$(".unsup", thumb)) thumb.append(el("div", { class: "unsup", title: t("videoUnsupported") }, t("videoUnsupportedShort"))); stopPlayer(it); });
+    const v = el("video", { preload: "metadata", src: (it.proxy ? convertFileSrc(it.proxy) : src) + "#t=0.1" }); v.muted = true;
+    v.addEventListener("error", () => { if (!it.proxy) showUnsupported(thumb, t("videoUnsupportedShort"), t("videoUnsupported")); stopPlayer(it); });
     thumb.append(v, el("span", { class: "play" }, "▶"));
   }
   else thumb.append(el("img", { src, loading: "lazy", decoding: "async", draggable: "false" }));
@@ -1102,6 +1104,27 @@ async function frameRateOf(it) {
   catch (_) { it.fps = 25; }
   return it.fps;
 }
+// Видео, которое встроенный плеер не умеет (HEVC, ProRes…): по клику программа через ffmpeg (если он есть) делает лёгкую копию для просмотра
+function showUnsupported(host, text, title, big) {
+  host.classList.remove("converting"); host.classList.add("unsupported");
+  let n = $(".unsup", host); if (!n) { n = el("div", { class: "unsup" + (big ? " big" : "") }); host.append(n); }
+  n.textContent = text; n.title = title || "";
+}
+async function prepareProxy(it, host, v, big) {
+  if (it.proxy) return true;
+  if (it.converting) return false;
+  it.converting = true; host.classList.add("converting"); host.classList.remove("unsupported");
+  showUnsupported(host, t("videoConverting"), "", big); host.classList.remove("unsupported"); host.classList.add("converting");
+  try {
+    it.proxy = await invoke("transcode_preview", { path: it.path });
+    const u = $(".unsup", host); if (u) u.remove(); host.classList.remove("converting", "unsupported");
+    if (v) { v.src = convertFileSrc(it.proxy); v.load(); }
+    return true;
+  } catch (e) {
+    showUnsupported(host, String(e).includes("no-ffmpeg") ? t("videoNeedFfmpeg") : t("videoUnsupported"), String(e), big);
+    return false;
+  } finally { it.converting = false; }
+}
 let activePlayer = null;
 function stopPlayer(it) {
   if (!it || !it.player) return;
@@ -1147,6 +1170,7 @@ async function startPlayer(it, host) {
 list.addEventListener("click", (e) => {
   const th = e.target.closest && e.target.closest(".thumb"), it = th && itemOf(th);
   if (!it || it.kind !== "video" || e.target.closest(".vbar")) return;
+  if (th.classList.contains("unsupported") && !it.proxy) { prepareProxy(it, th, $("video", th), false).then((ok) => { if (ok) startPlayer(it); }); return; }
   if (!it.player) startPlayer(it); else { const v = it.player.v; if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } else v.pause(); }
 });
 
@@ -1523,7 +1547,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.81", ev = "—";
+  let v = "0.82", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });

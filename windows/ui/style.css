@@ -469,3 +469,9 @@ body.tbedit #topbar [data-eid] * { pointer-events:none; }
 .fh .presetb { width:24px; height:20px; margin-left:4px; border:0; border-radius:6px; background:var(--chip); color:var(--accent); cursor:pointer; display:grid; place-items:center; padding:0; }
 .fh .presetb:hover { background:color-mix(in srgb, var(--accent) 22%, var(--chip)); }
 .fh .presetb svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+
+/* видео: подготовка просмотра через ffmpeg */
+.thumb.unsupported { cursor:pointer; }
+.thumb.converting .play, .edvid.converting .play { display:none; }
+.thumb.converting .unsup, .edvid.converting .unsup { background:rgba(0,0,0,.62); }
+.thumb .unsup { line-height:1.3; }
