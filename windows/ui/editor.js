@@ -2,6 +2,7 @@
 // Это не отдельное окно, а слой поверх программы. Стрелки ← → листают файлы (пока курсор не в поле),
 // «Сохранить» (Ctrl+Enter) записывает изменённые файлы, «Назад» (Esc) возвращает значения как до входа.
 Object.assign(TABLE, {
+  zoomIn: ["Увеличить", "Zoom in"], zoomOut: ["Уменьшить", "Zoom out"], zoomFit: ["По размеру окна", "Fit to window"], zoomActual: ["Реальный размер (1:1)", "Actual size (1:1)"],
   kindVideo: ["Видео", "Video"],
   kindPhoto: ["Фото", "Photo"],
   editorCounter: ["%d из %d", "%d of %d"],
@@ -79,20 +80,38 @@ function refreshEditorBadge() {
   if (b) { b.textContent = String(n); b.style.display = n ? "" : "none"; }
 }
 
-// Фото: колесо — масштаб вокруг курсора, перетаскивание — сдвиг, двойной клик — 1:1 / по размеру окна
+// Фото: открывается по размеру окна; колесо мыши и кнопки «−», «+», «По размеру», «1:1» меняют масштаб, перетаскивание сдвигает,
+// двойной клик переключает «по размеру» и увеличение
 function zoomable(host, src) {
-  const img = el("img", { src, draggable: "false", class: "edimg" }); host.append(img);
-  let s = 1, x = 0, y = 0, pan = null;
-  const apply = () => { img.style.transform = `translate(${x}px,${y}px) scale(${s})`; img.style.cursor = s > 1 ? "grab" : "zoom-in"; };
+  const img = el("img", { src, draggable: "false", class: "edimg" });
+  let s = 1, x = 0, y = 0, pan = null, maxS = 8;
+  const label = el("button", { class: "zv", title: t("zoomFit") }, "100%");
+  const apply = () => {
+    img.style.transform = `translate(${x}px,${y}px) scale(${s})`; img.style.cursor = s > 1 ? "grab" : "zoom-in";
+    label.textContent = Math.round(s * 100) + "%";
+  };
+  const setScale = (ns, cx = 0, cy = 0) => {   // масштаб вокруг точки (cx, cy) относительно центра окна просмотра
+    ns = clampN(ns, 1, maxS); x = cx - ((cx - x) * ns) / s; y = cy - ((cy - y) * ns) / s; s = ns;
+    if (s === 1) { x = 0; y = 0; } apply();
+  };
+  const fit = () => setScale(1);
+  const actual = () => {   // 1:1 — один пиксель фото на один пиксель экрана
+    const r = host.getBoundingClientRect(), nw = img.naturalWidth || 1, nh = img.naturalHeight || 1;
+    const shown = Math.min(r.width / nw, r.height / nh); if (shown > 0) { maxS = Math.max(8, 4 / shown); setScale(1 / shown); }
+  };
+  const btn = (txt, tip, fn) => el("button", { title: tip, onclick: (e) => { e.stopPropagation(); fn(); } }, txt);
+  label.onclick = (e) => { e.stopPropagation(); fit(); };
+  const ctl = el("div", { class: "zctl" }, btn("−", t("zoomOut"), () => setScale(s / 1.25)), label, btn("+", t("zoomIn"), () => setScale(s * 1.25)), el("i"), btn("1:1", t("zoomActual"), actual), btn("⤢", t("zoomFit"), fit));
+  ctl.addEventListener("pointerdown", (e) => e.stopPropagation()); ctl.addEventListener("dblclick", (e) => e.stopPropagation());
+  host.append(img, ctl);
   host.addEventListener("wheel", (e) => {
-    e.preventDefault(); const r = host.getBoundingClientRect(), cx = e.clientX - r.left - r.width / 2, cy = e.clientY - r.top - r.height / 2;
-    const ns = clampN(s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 1, 8);
-    x = cx - ((cx - x) * ns) / s; y = cy - ((cy - y) * ns) / s; s = ns; if (s === 1) { x = 0; y = 0; } apply();
+    e.preventDefault(); const r = host.getBoundingClientRect();
+    setScale(s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
   }, { passive: false });
   host.addEventListener("pointerdown", (e) => { if (s > 1) { capture(host, e); pan = { px: e.clientX, py: e.clientY, x, y }; } });
   host.addEventListener("pointermove", (e) => { if (pan) { x = pan.x + e.clientX - pan.px; y = pan.y + e.clientY - pan.py; apply(); } });
   host.addEventListener("pointerup", () => { pan = null; });
-  host.addEventListener("dblclick", () => { s = s > 1 ? 1 : 2.5; if (s === 1) { x = 0; y = 0; } apply(); });
+  host.addEventListener("dblclick", (e) => { if (s > 1) fit(); else { const r = host.getBoundingClientRect(); setScale(2.5, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); } });
   apply();
 }
 

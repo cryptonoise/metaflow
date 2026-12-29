@@ -827,7 +827,8 @@ function patchOne(it, c, setFields) {
   fit(de);
   const cnt = (sel, n, lim) => { const e = $(sel, c); e.replaceChildren(el("b", {}, String(n)), " / " + lim); e.classList.toggle("over", n > lim); e.classList.toggle("ok", n <= lim); };
   cnt(".ct", chars(v.title), LIMIT_TITLE()); cnt(".cd", chars(v.description), LIMIT_DESC()); cnt(".ck", v.keywords.length, LIMIT_KW());
-  c.classList.toggle("dirty", isModified(it)); c.classList.toggle("sel", S.selected.has(it.id)); const cs = $(".csel", c); if (cs) cs.checked = S.selected.has(it.id);
+  if (!c.classList.contains("edcard")) { c.classList.toggle("dirty", isModified(it)); c.classList.toggle("sel", S.selected.has(it.id)); }
+  const cs = $(".csel", c); if (cs) cs.checked = S.selected.has(it.id);
   const ttl = $(".ttl", c); if (ttl) ttl.textContent = v.title;
   const err = $(".err", c); if (err) { err.textContent = it.error || ""; err.title = it.error || ""; }
   renderChips(it, c);
@@ -1444,7 +1445,6 @@ function appearanceTab(rebuild) {
   root.append(el("div", { class: "grp" },
     slider("image", t("settingsThumb"), "thumbSize", 100, 320, 20, (v) => Math.round(v) + " px"),
     slider("textsize", t("settingsKeywordSize"), "keywordScale", 0.8, 1.6, 0.1, (v) => Math.round(v * 100) + "%")));
-  root.append(el("div", { class: "hint" }, t("settingsKeywordHint")));
   const tog = (label, key, kind, kindColor) => el("div", { class: "line" }, el("span", {}, label),
     kindColor ? el("button", { class: "csw", "data-kind": kindColor, title: t("colorTip"), style: `background:${kwColor(kindColor)}`, onclick: (e) => colorPopover(e.currentTarget, kindColor) }) : null,
     el("span", { class: "sp" }), el("label", { class: "tog" }, el("input", { type: "checkbox", checked: !!CFG[key], onchange: (e) => { CFG[key] = e.target.checked; saveCfg(); refreshPrefs(kind); } })));
@@ -1547,7 +1547,7 @@ async function importSettings() {
   } catch (e) { alertBox(t("erroring"), String(e)); }
 }
 async function about() {
-  let v = "0.82", ev = "—";
+  let v = "0.83", ev = "—";
   try { v = await TAURI.app.getVersion(); } catch (_) {}
   try { ev = (await exif(["-ver"])).stdout.trim() || "—"; } catch (e) { ev = e.message; }
   modal({ title: "MetaFlow", body: [el("div", { class: "row" }, el("label", {}, t("appVersion")), v), el("div", { class: "row" }, el("label", {}, t("exiftoolVersion")), ev)], buttons: [{ label: t("close"), primary: true }] });
