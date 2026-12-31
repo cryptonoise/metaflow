@@ -165,7 +165,7 @@ jobs:
           retention-days: 3
 
   macos:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Сборка приложения (Intel и Apple Silicon)
@@ -192,11 +192,11 @@ jobs:
           retention-days: 3
 
   macos-fallback:
-    # Запасной раннер: Apple-раннеры (arm64) иногда заняты — тогда задача отменяется «job was not acquired».
-    # В этом случае та же сборка автоматически запускается на Intel-раннере (универсальный .app получается так же).
+    # Запасной раннер: если Intel-раннер не взялся («job was not acquired»), та же сборка запускается на Apple Silicon.
+    # Универсальный .app (arm64 + x86_64) получается на любом из них.
     needs: [macos]
     if: ${{ always() && needs.macos.result != 'success' }}
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Сборка приложения (Intel и Apple Silicon)
